@@ -1,0 +1,23 @@
+{
+ "commit": "a82f5baaa8e9c3d9f28f94699e860fb2e48cc8e0",
+ "files": {
+  "pmca/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "pmca/usb/__init__.py": "db2fd3d0dfa2e6f315a14291be8951a5092875e8e5858183cabf2cec46a0fcda",
+  "pmca/usb/constants.py": "94bf081d3c1a51a60cf8fc214dce25a491413d4d786716460fde3fba832eb692",
+  "pmca/usb/crypto.py": "74660a42235f7efac6f47f38e2151049647bd0bc61ed6eb0763538815b2b6886",
+  "pmca/usb/driver/__init__.py": "dd7d53720a5a12bf87954e687f939fc71d9b1f30428faea4ba7eb217a0e788a4",
+  "pmca/usb/driver/generic/__init__.py": "24cda5b97dcd7e5ff4c6af0e0a8d66900688ef2ba09dc0fb53c42ab6b8c69123",
+  "pmca/usb/driver/generic/libusb.py": "1c80cfaa0692cf308bd086edc9a9bad3691804b50182993c1dd960c932daa1df",
+  "pmca/usb/driver/generic/qemu.py": "5fc54074687e1d4cf036f23d622d139226bb2ddcdf2066be4ec19905091d72c4",
+  "pmca/usb/driver/osx.py": "796efcbb46ca6a8690f127e7fbfb243165dafd7a5658256ff1eb4a3ee9594b91",
+  "pmca/usb/driver/windows/__init__.py": "72203fbedbb4b858f47b1da976ed096775d372f1352ca7b5e8c21dfaaad81eea",
+  "pmca/usb/driver/windows/driverless.py": "f73806bac9bdce55e2c1aa76ba6d63926e409b50eced9b1d808ee200e56f5d62",
+  "pmca/usb/driver/windows/msc.py": "ab35dbe0f216116060ddadb8477f10fa6bf5b1b43eb67caaad6b2fa3b8860ed2",
+  "pmca/usb/driver/windows/setupapi.py": "044a682e1842c5876424b9dedaf882c1a633fa24acdc2b29640fd2fd51afe4f4",
+  "pmca/usb/driver/windows/wpd.py": "16335ea608d43bb50bc27721e55d7c154fe4b5fbd80ffebcc001a55675195720",
+  "pmca/usb/sony.py": "53ffb4d9d49cb5146623fda2b66ecb137681a6fc9ab0c98d23a51e75128af97e",
+  "pmca/util/__init__.py": "1bf318b75faf450011123ce430becc87aec8a7a161765afe38c498cdd20cbacf",
+  "pmca/util/http.py": "61b66c4d0d3c8da6da30876e6b36af6a8a98dfbe1f8872b1ea1e32aaa7e4e5c2"
+ },
+ "source": "https://github.com/ma1co/Sony-PMCA-RE"
+}

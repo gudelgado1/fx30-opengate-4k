@@ -1,0 +1,159 @@
+# Sony ILME-FX30 — 4K Open Gate 3:2 Pro (`3840×2560`)
+
+> **Languages:** **English** | [Português (PT-BR)](README.pt-BR.md)
+
+Hardware-verified runtime **4K Open Gate 3:2 (`3840×2560`)** release for the **Sony ILME-FX30 (Firmware 6.01 / IMX684 APS-C 6K sensor / BIONZ XR)**.
+
+Applies full-height **3:2 (`5952×3968` → `3840×2560`)** oversampled readout in **one USB service session (~10 seconds)** without touching NAND firmware partitions, with zero dropped frames across **XAVC HS 4K**, **XAVC S 4K**, and **XAVC S-I 4K (All-Intra)** at **23.98p, 25p, and 29.97p**, plus full 3:2 monitoring and AF/Tracking overlays on both the camera LCD and external HDMI monitors.
+
+---
+
+## Hardware-Verified Feature Matrix
+
+Tested on an **ILME-FX30 (FW 6.01)** with an **Atomos** external monitor (`0` dropped frames across all modes):
+
+| Capability | Status | Details |
+|---|---|---|
+| **XAVC HS 4K** (`23.98p / 25p / 29.97p`) | Verified (0 drops) | `3840×2560` (3:2), HEVC 10-bit |
+| **XAVC S 4K** (`23.98p / 25p / 29.97p`) | Verified (0 drops) | `3840×2560` (3:2), H.264 10-bit / 8-bit |
+| **XAVC S-I 4K All-Intra** (`23.98p / 25p / 29.97p`) | Verified (0 drops) | `3840×2560` (3:2), dual-core split at row `1280` (invisible seam), AVC Level `6.0` |
+| **Camera 4:3 LCD** | Verified | True 3:2 letterbox (`640×428` at `(0, 26)`), retains aspect across HDMI plug/unplug |
+| **Clean HDMI** (`HDMI Info. Display = Off`) | Verified | Exact 3:2 pillarbox (`1620×1080` in 1080p, `3240×2160` in 4K) |
+| **Cinema OSD HDMI** (`HDMI Info. Display = On`) | Verified | Exact 3:2 pillarbox inside Cinema status bars (`1216×810` in 1080p, `2428×1620` in 4K, zero OSD overlap) |
+| **HDMI AF & Tracking Overlays** | Verified | `Spot`, `Center Fix`, `Expand Spot`, `Zone`, `Wide`, and Real-time Tracking visible & aligned on HDMI |
+| **DMM Pool Fix** (`28.50 MB`) | Verified | Eliminates bottom black/purple STBY artifact in `XAVC S-I 4K 23.98p` |
+
+---
+
+## Compatibility & Safety Disclosure
+
+> **Read carefully before running on hardware:**
+> - **Target hardware:** Strictly **Sony ILME-FX30** running **Firmware `6.01`**. Every CP and AP helper enforces strict pre-check guards against expected FW 6.01 bytes and aborts with zero writes on mismatch.
+> - **Immutable firmware:** This project **never** runs a firmware updater, writes a firmware image, or modifies NAND firmware partitions.
+> - **Flash staging transparency:** The USB service loader stages `libJit.so` temporarily at `/tmp/jiritsu` (writable VFAT on `/dev/nflasha6`, separate from firmware NAND partitions) and deletes it immediately after execution. `/tmp_wbshd` is `tmpfs`. Because of this temporary write to `/dev/nflasha6`, live injection explicitly requires `--allow-flash-staging`.
+> - **Volatile runtime patches:** Patches live in camera RAM only. Removing the battery for **~10 seconds** returns the camera 100% to stock.
+> - **Use at your own risk:** Provided as-is for research and personal use with no warranty.
+
+---
+
+## Requirements & Setup (macOS)
+
+- **macOS** with Python 3.10+ (tested on Apple Silicon macOS with Python 3.15)
+- USB-C data cable connected directly to the FX30
+- `ffmpeg` / `ffprobe` (optional, only for clip QA via `scripts/qa_verify_clip.py`)
+
+Create the isolated virtual environment and install dependencies:
+
+```zsh
+git clone https://github.com/gudelgado1/fx30-opengate-4k.git
+cd fx30-opengate-4k
+
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+---
+
+## Quick Start
+
+### 1. Offline Integrity Check (no camera required)
+Verifies SHA-256 hashes, ELF64 AArch64 headers, `libsencore.so` imports, and `.init_array` entries for all 6 binaries:
+
+```zsh
+.venv/bin/python -I -B run_fx30_opengate.py --verify-offline
+```
+
+### 2. Apply 4K Open Gate Pro (1 USB session, ~10 seconds)
+On the FX30:
+1. Set the mode dial/switch to **STILLS (Photo)**.
+2. Ensure **USB Connection Mode** is set to **Mass Storage** (`Setup → USB → USB Connection Mode → Mass Storage`).
+3. Connect the camera via USB-C and run:
+
+```zsh
+sudo .venv/bin/python -I -B run_fx30_opengate.py --opengate-pro --allow-flash-staging
+```
+
+Or double-click [`RUN_FX30_OPENGATE.command`](RUN_FX30_OPENGATE.command) in Finder and pick option `2`.
+
+Once it finishes:
+4. Disconnect the USB-C cable.
+5. Switch the FX30 to **MOVIE** mode and shoot in **XAVC HS 4K**, **XAVC S 4K**, or **XAVC S-I 4K** (`23.98p / 25p / 29.97p`).
+
+---
+
+## Power, Warmboot (`WBI/LIRO`), and Returning to Stock
+
+Understanding Sony's warmboot behavior (`warm.mode=2`) is essential on set:
+
+- **Continuous shooting day:** Keep the camera **powered ON** (set *Power Save Start Time* to `Off`, powered via USB-C PD or V-Mount). Open Gate stays active all day.
+- **Power switch OFF → ON (battery kept inside):** The **CP resets to stock (`16:9`)**, while the **AP (`libmpr.so` / `libav.so`) persists in RAM (`3840×2560`)**. Recording in this mixed state produces a `3840×2560` file with 200 px top/bottom black bars (16:9 letterboxed inside 3:2).
+  - **To re-activate Open Gate:** Re-run `--opengate-pro`. The 3 AP helpers are idempotent (they report `NOTHING TO DO` if already applied) and only CP `v7` + `dmmwb` are re-applied.
+  - **To return 100% to stock (`16:9`):** Turn the camera OFF and **remove the battery for ~10 seconds** to clear both AP WBI and CP RAM.
+
+---
+
+## Diagnostics & Clip QA
+
+```zsh
+# Read-only live CP state probe (FX30 in MOVIE / Mass Storage)
+sudo .venv/bin/python -I -B run_fx30_opengate.py --probe --allow-flash-staging
+
+# Remove any leftover /tmp/jiritsu/libJit.so on the camera
+sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
+
+# Verify recorded MP4 resolution, fps, frame drops, and dual-core seam
+.venv/bin/python -I -B scripts/qa_verify_clip.py /Volumes/<CARD>/M4ROOT/CLIP/CXXXX.MP4
+```
+
+---
+
+## Repository Structure
+
+```text
+.
+├── run_fx30_opengate.py          # Single-session USB service injector & offline verifier
+├── RUN_FX30_OPENGATE.command     # Interactive macOS double-click launcher
+├── bins/                         # 6 hardware-verified AArch64 ELF helpers + SHA256SUMS.txt
+├── sources/                      # Exact C sources for the 3 CP helpers (v7, dmmwb, probe)
+├── builders/                     # Reproducible Python generators/compilers (clang + zig)
+├── scripts/                      # Clip QA verifier (qa_verify_clip.py) & MP4 helper
+├── kit/                          # Guarded USB service transport + pinned Sony-PMCA-RE
+├── CONTEXT_FOR_AGENT.md          # Complete RE address map, patch details & agent handoff
+├── AGENTS.md                     # Hard safety constraints for AI agents
+├── README.md                     # This file (English)
+├── README.pt-BR.md               # Portuguese documentation
+├── requirements.txt              # Python dependencies for .venv
+└── LICENSE                       # MIT License + third-party notices
+```
+
+---
+
+## Verified Binary Manifest
+
+All hashes match [`bins/SHA256SUMS.txt`](bins/SHA256SUMS.txt):
+
+| Binary | Role | Size | SHA-256 |
+|---|---|---:|---|
+| `bins/libJit_level19_fx30og_v5.so` | AP: `23.98p` & `25p` XAVC HS/S + 5-row `T2` + dual-core `A0-unit` order | 25,960 B | `f693d89abca68ffae1d64d159d12c1230e23a0413ddb3502621b6786c3316305` |
+| `bins/libJit_level19_fx30_30p_v2.so` | AP: `29.97p` XAVC HS/S (idempotent composition with `v5`) | 25,960 B | `4c1f4dbc26257b32c3da5a0178ca2b73707c1db6e912563d0d41aa0221f4e66f` |
+| `bins/libJit_level19_fx30_si_2560_v1.so` | AP: `23.98p / 25p / 29.97p` XAVC S-I 4K All-Intra (15 keys, `r1=1280`, AVC L6.0) | 25,960 B | `959839a1ad645e2073e5444247df64b643453b052d5e2112ca523431ab0fb5e6` |
+| `bins/fx30_cp_30p_v7.so` | CP: IMX684 `5952×3968`, `div=2` 29.97p, `3840×2560`, LCD/HDMI 3:2, HDMI AF (15 static pages, 561 entries) | 12,896 B | `ce6a593020a4d369b2ae67840e2bbb9575ba9db62c725c243cee757947618dad` |
+| `bins/fx30_dmmwb_safe_v2.so` | CP: DMM `0x57f` pool expansion (`23.53 MB → 28.50 MB`, total `58 MB ≤ 71 MB`) | 4,744 B | `454941d7d03073212d3972b70c7363ed2d0cca484689038cdb5123cd671d0f3b` |
+| `bins/fx30_read_probe_v2.so` | CP: read-only 1024 B live imager/P2S/outsz/LCD state probe | 5,832 B | `43c0ec9d8b976b70863859d8c7f4ede0f6324cdd536b66904cad35603d4f1cb7` |
+
+---
+
+## Technical Highlights
+
+For the full reverse-engineering reference (exact addresses, Thumb-2 encodings, verification logs, and why `5.7K` was retired), see [`CONTEXT_FOR_AGENT.md`](CONTEXT_FOR_AGENT.md).
+
+- **Zero dynamic CP RAM tables touched:** All 561 entries in `fx30_cp_30p_v7.so` target 15 static 4 KB CP pages with strict pre-check and post-write readback verification. Dynamic IPC buffers (`0x00fe08a8..0x01171bxx`) and RTOS heap (`0x01903xxx`) are never modified.
+- **Static 42-byte Cinema HDMI VDF patch (`0x001e322a..0x001e3255`):** Triggers exclusively when `display == HDMI` and `OSD sub-rect == 480×360` (`HDMI Info. Display = On`), computing `out.w = (out.h * 3) >> 1` and `out.x = (disp_W - out.w) >> 1` for pixel-symmetric 3:2 framing inside the Cinema status bars.
+- **Static 3× 2-byte HDMI AF/Tracking patches (`0x001284e6`, `0x00128c9c`, `0x00129462`):** Bypasses the 4:3 LCD `±5 px` rect guard on HDMI so `cpActAfWindow`, `cpActAfWindowRemoteSend`, and `cpActTrackingFrame` render all focus modes accurately against the live 3:2 HDMI display rect.
+
+---
+
+## Credits & License
+
+- USB service transport uses a pinned subset of [**Sony-PMCA-RE**](https://github.com/ma1co/Sony-PMCA-RE) by `ma1co` (MIT License).
+- Released under the [MIT License](LICENSE).

@@ -1,0 +1,119 @@
+# Sony ILME-FX30 (FW 6.01 / IMX684) — 4K Open Gate 3:2 Pro (`3840×2560`) — Agent Technical Handoff
+
+> Read this document first before making any changes or starting follow-up work on Gustavo's FX30 Open Gate release.
+
+## 1. Executive Summary & Current Status
+This standalone folder (`fx30-opengate-4k-pro`) contains the **production, hardware-verified 4K Open Gate 3:2 (`3840×2560`)** release for **Sony ILME-FX30 (FW 6.01, BIONZ XR, IMX684 APS-C 6K sensor)**.
+
+Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's FX30 + Atomos external monitor:
+- **Recording (`3840×2560`, 3:2, 0 drops, invisible dual-core seam at row 1280)**:
+  - **XAVC HS 4K** (`23.98p`, `25p`, `29.97p`)
+  - **XAVC S 4K** (`23.98p`, `25p`, `29.97p`)
+  - **XAVC S-I 4K All-Intra** (`23.98p`, `25p`, `29.97p`, dual-core `r1=1280`, AVC Level `60`)
+- **Monitoring & UI**:
+  - **Camera 4:3 LCD**: true 3:2 letterbox (`640×428` at `(0, 26)`), zero artifacts, retains 3:2 across HDMI plug/unplug.
+  - **Clean HDMI (`HDMI Info. Display = Off`)**: true 3:2 pillarbox (`1620×1080` in 1080p, `3240×2160` in 4K).
+  - **Cinema Line HDMI (`HDMI Info. Display = On`)**: true 3:2 pillarbox inside the Cinema OSD bars (`1216×810` in 1080p, `2428×1620` in 4K, pixel-symmetric left/right margins, zero overlap with top/bottom status bars).
+  - **AF & Tracking on HDMI**: `Spot`, `Center Fix`, `Expand Spot`, `Zone`, `Wide`, and Real-time Tracking all display immediately on first HDMI plug and track cleanly.
+  - **DMM pool**: expanded `0x57f` pool (`23.53 MB` → `28.50 MB`) removes the STBY bottom black strip + purple/white line in `XAVC S-I 4K 23.98p`.
+
+---
+
+## 2. Hard Safety Rules & Constraints
+1. **Never modify NAND firmware partitions.** Never run a firmware updater or flash image.
+2. **Flash staging disclosure**: USB injection stages `libJit.so` temporarily at `/tmp/jiritsu` (writable VFAT on `/dev/nflasha6`) and deletes it right after execution. `/tmp_wbshd` is `tmpfs`. The runner requires `--allow-flash-staging` explicitly.
+3. **Never patch dynamic CP IPC/heap RAM tables**:
+   - `0x00fe08a8..0x00fe0ea8`, `0x011638xx`, `0x0116a8xx`, `0x011719xx` are **live double-buffered IPC receive buffers** overwritten by AP GUI messages (`0x0065a1e6`) whenever `HDMI Info. Display` toggles (`(80,60,480,360)` when On vs `(0,0,640,480)` when Off). Patching them causes pre-check mismatches and LCD regressions.
+   - `0x019039f4` is RTOS heap (`0xa5a5a5a5` poison). Never touch it.
+4. **Power-switch / Warmboot (`WBI/LIRO`, `warm.mode=2`) behavior (hardware-proven)**:
+   - Turning the camera **OFF → ON** via the power switch with battery inserted **resets CP to stock (`H=3348`, `outsz=3840×2160`, LCD `16:9`)** while **AP (`libmpr.so`/`libav.so`) persists in RAM (`3840×2560`)**.
+   - Recording in that mixed state produces a `3840×2560` file with top/bottom 200 px black bars (16:9 letterboxed inside 3:2).
+   - **To restore Open Gate after OFF → ON**: simply re-run `--opengate-pro` (the 3 AP helpers are idempotent and report `NOTHING TO DO` if already applied, then re-apply CP `v7` + `dmmwb`).
+   - **To return 100% to stock**: remove the battery for **~10 seconds** to clear both AP WBI and CP.
+5. **5.7K (`5760×3840`) was intentionally retired**:
+   - Hardware tests proved BIONZ XR Long-GOP encoder drops ~20% frames (`19.1 fps` effective across 260M 4:2:2, 260M 4:2:0, and 50M 4:2:2), `XAVC S-I` hits a DMM pool conflict, and 5.7K is only a 2nd-stage scaler upscale of the ~4.3K front-end image (no extra optical detail over `3840×2560`).
+
+---
+
+## 3. Folder Inventory & Binary Manifest
+
+| File | Role | Size | SHA-256 |
+|---|---|---:|---|
+| `bins/libJit_level19_fx30og_v5.so` | AP helper: `23.98p` & `25p` XAVC HS/S + 5-row dual-core `libmpr.so` (`T2`) + `0x3926E8` two-core order | 25,960 B | `f693d89abca68ffae1d64d159d12c1230e23a0413ddb3502621b6786c3316305` |
+| `bins/libJit_level19_fx30_30p_v2.so` | AP helper: `29.97p` XAVC HS/S (identical `T2` & `0x3926E8` order for idempotent composition) | 25,960 B | `4c1f4dbc26257b32c3da5a0178ca2b73707c1db6e912563d0d41aa0221f4e66f` |
+| `bins/libJit_level19_fx30_si_2560_v1.so` | AP helper: `23.98p`/`25p`/`29.97p` XAVC S-I 4K All-Intra (`T1=94/132`, all 15 S-I keys `105204..105209, 105217..105219, 205204..205209`, `r1=1280`, AVC level `60`, full 19-slot `T2`) | 25,960 B | `959839a1ad645e2073e5444247df64b643453b052d5e2112ca523431ab0fb5e6` |
+| `bins/fx30_cp_30p_v7.so` | CP helper: IMX684 `5952×3968` readout, `M2/M4` native `div=2` (`29.97p`), `outsz=3840×2560`, LCD 3:2, Clean HDMI 3:2, Cinema OSD HDMI 3:2, HDMI AF/Tracking visibility (561 entries across 15 static CP 4KB pages) | 12,896 B | `ce6a593020a4d369b2ae67840e2bbb9575ba9db62c725c243cee757947618dad` |
+| `bins/fx30_dmmwb_safe_v2.so` | CP helper: expands 2× `0x57f` DMM units `23.53 MB → 28.50 MB` and steers 3rd unit to `0x8fe` (`1.00 MB`, total `58 MB ≤ 71 MB` parent `0x6fa`) | 4,744 B | `454941d7d03073212d3972b70c7363ed2d0cca484689038cdb5123cd671d0f3b` |
+| `bins/fx30_read_probe_v2.so` | CP read-only probe (`--probe` in Movie mode, dumps `1024 B` active imager/P2S/outsz/LCD state) | 5,832 B | `43c0ec9d8b976b70863859d8c7f4ede0f6324cdd536b66904cad35603d4f1cb7` |
+
+- `run_fx30_opengate.py` / `RUN_FX30_OPENGATE.command` — single-session USB injector & interactive macOS launcher.
+- `sources/` — exact `.c` sources for all 3 CP helpers (`fx30_cp_30p_v7.c`, `fx30_dmmwb_safe_v2.c`, `fx30_read_probe_v2.c`).
+- `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`.
+- `scripts/` — `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam) and `fix_mp4_2560.py`.
+- `kit/` & `.venv/` — PMCA-RE USB service transport and isolated Python virtualenv with `pyusb`.
+
+---
+
+## 4. Architecture & Exact Patch Map
+
+### 4.1 AP Helpers (Linux `aarch64` — `libmpr.so` & `libav.so`)
+All 3 AP helpers (`fx30og_v5`, `fx30_30p_v2`, `fx30_si_2560_v1`) run sequentially inside **1 USB service session** and share:
+- **Dual-core `A0-unit` ordering (`0x3926E8`)**: `[0x477, 0x486, 0x474, 0x47a]` — critical to prevent red-screen crashes in `XAVC S-I 4K` All-Intra.
+- **Full 5-row `T2` (`libmpr.so`)**: covers `comb[0,2,5,7,9]` (`0x2CB216` etc.) and `wtr[0,2,5,7,9]` (`0x2E0BB6..0x2E0CB2`). Missing `comb[9]`/`wtr[9]` caused `XAVC S-I` REC crashes in earlier builds.
+- **`XAVC S-I 4K` (`fx30_si_2560_v1`)**: `r1=1280` (half of 2560 for 2-core tile split) and AVC Level `60` (required for `3840×2560` macroblock/bitrate compliance).
+
+### 4.2 CP Helper (`fx30_cp_30p_v7.so` — ARM Thumb-2 RTOS, `BASE = 0x000C0000`)
+All **561 entries** live in **15 static 4KB CP pages** (limit 64) with strict dump pre-check and readback verification:
+1. **Sensor & ISP geometry (`5952×3968`, 3:2 full height)**:
+   - `Mode2_L` (`0x00c79446..0x00c79fec`) & `Mode2_R` (`0x00c79ffe..0x00c7aba4`): height `3348 → 3968`, `cropV 406 → 96`, scaler ratios (`+0x784: 5625 → 6667`, `+0x78c: 5727 → 3726`).
+   - Imager driver tables `M2, M4, M5, M6, M7` (`0x00e027f0..`, `0x020d9664..0x020d9e9e`): `height=3968`, `S3=2020`, `S10=82`, `vratio=27/32`.
+   - `TG_Node` P2S Col1 registers (`0x01038d5d..0x01038de9`): `VBLANK=177`, `Active=1990 (3968 lines)`, `PDAF_start=2`, `PDAF_len=41`, `reg19=48`.
+   - Native `30p` (`29.97003 Hz`) via `div=2` on `M2/M4` (`0x00d11090`, `0x00d110c8`, `DrvM2/DrvM4` `VMAXh=3528`, `e8=8542`).
+   - ISP `outsz` (`0x0155d43c`, `0x0155d444`): `3840×2160 → 3840×2560` (`0x0a000f00`).
+2. **LCD 3:2 & Clean HDMI 3:2 pillarbox (VDF `0x001e2ce8` & `0x001e3024`)**:
+   - `0x001e2cec`: `0x2000d101 → 0x2000e001` (`bne → b`, lets `(HDMI 16:9, Movie)` consult fit table).
+   - `0x001e2d40`: `0 → 2` (HDMI 16:9 + Movie 3:2: `fill → pillarbox` = `1620×1080` / `3240×2160`).
+   - `0x001e303c`: `TBB 0x07 → 0x03`, `0x001e3048/4c`: `16:9 → 3:2` (`mov.w lr,#2`, `movs r0,#3`) for 4:3 LCD true 3:2 letterbox (`640×428`).
+3. **Cinema Line HDMI (`HDMI Info. Display = On`) 3:2 pillarbox (42-byte static Thumb-2 patch in VDF `0x001e3114` at `0x001e322a..0x001e3255`)**:
+   - Triggers **only** when `r10 == 4` (HDMI) **and** `[sp, #0x2c] == 0x016801e0` (`sub.w == 480 && sub.h == 360`, Movie Cinema OSD).
+   - Computes `out.w = (out.h * 3) >> 1` and `out.x = (disp_W - out.w) >> 1` right before the stock alignment/black-bar stage (`0x001e3256`):
+     - In 1080p: `(352, 135, 1216, 810)` — exact 3:2 (`1.501:1`), `352 px` symmetric bars, zero overlap with top/bottom Cinema OSD text.
+     - In 4K: `(706, 270, 2428, 1620)` — exact 3:2 (`1.499:1`), `706 px` symmetric bars.
+   - Leaves LCD, EVF, Clean HDMI, Stills, Menu, Fn, and Playback 100% untouched.
+4. **AF & Tracking box visibility on LCD and HDMI**:
+   - LCD 4:3 tables (`0x00de78f4..0x00de7a38`): `16:9 (0,60,640,360) → 3:2 (0,26,640,428)`.
+   - HDMI AF/Tracking guard bypass (3× 2-byte static `.text` patches when `display == HDMI`, `r0 == 2`):
+     - `0x001284e6` (`cpActAfWindow`): `0xd002 (beq 0x1284ee) → 0xd07e (beq 0x1285e6 = return 1)`
+     - `0x00128c9c` (`cpActAfWindowRemoteSend`): `0xd002 (beq 0x128ca4) → 0xd07d (beq 0x128d9a = return 1)`
+     - `0x00129462` (`cpActTrackingFrame`): `0xd002 (beq 0x12946a) → 0xd07e (beq 0x129562 = return 1)`
+   - Because `0x00128708` maps sensor AF coordinates dynamically via `0x005dd42e` (live display rect), all focus modes (`Spot`, `Center Fix`, `Expand Spot`, `Zone`, `Wide`, `Tracking`) align automatically with both Clean HDMI (`1620×1080`) and Cinema OSD HDMI (`1216×810`). Menu/Playback hiding (`0x005dd5ea` inside `0x005d9052`) runs before `0x00128438` and remains untouched.
+
+### 4.3 DMM Helper (`fx30_dmmwb_safe_v2.so`)
+- `0x02080860` & `0x02080874`: `0x01788700 (23.53 MB) → 0x01c80000 (28.50 MB)`
+- `0x02080884` & `0x02080974`: key `0x57f → 0x8fe`, `0x02080888 → 0x00100000 (1.00 MB)` (total `58.0 MB ≤ 71.0 MB` parent `0x6fa`).
+- Zero byte overlap with `fx30_cp_30p_v7.so`.
+
+---
+
+## 5. Hardware Verification Evidence Summary
+- `C1357.MP4`: `XAVC S-I 4K` `29.970 fps` `3840×2560` `284.0 Mbps` — `915/915` All-Intra keyframes, `0` drops, invisible seam (`0.67 / 1.06 / 0.66`).
+- `C1358.MP4`: `XAVC S-I 4K` `23.976 fps` `3840×2560` `229.0 Mbps` — `0/263` drops.
+- `C1359.MP4`: `XAVC HS 4K` `23.976 fps` `3840×2560` `50.3 Mbps` — `0/299` drops.
+- `C1360.MP4`: `XAVC S 4K` `23.976 fps` `3840×2560` `96.9 Mbps` — `0/263` drops.
+- `C1361.MP4`: `XAVC S 4K` `29.970 fps` `3840×2560` `140.1 Mbps` — `0/1139` drops.
+- STBY bottom artifact in `XAVC S-I 4K 23.98p`: verified eliminated with `fx30_dmmwb_safe_v2.so`.
+- HDMI Clean 3:2 (`1620×1080`), HDMI Cinema OSD 3:2 (`1216×810`), LCD 3:2 across HDMI plug/unplug, and HDMI AF (`Spot`/`Center Fix`/`Expand Spot`/`Zone`/`Wide`/Tracking) + REC with HDMI connected: all hardware-verified on FX30 + Atomos with `fx30_cp_30p_v7.so`.
+
+---
+
+## 6. Quick Commands for Future Agents
+```zsh
+# Offline SHA-256 & ELF integrity check (safe, no camera required)
+.venv/bin/python -I -B run_fx30_opengate.py --verify-offline
+
+# Live injection (FX30 in STILLS / Mass Storage)
+sudo .venv/bin/python -I -B run_fx30_opengate.py --opengate-pro --allow-flash-staging
+
+# Read-only CP live state probe (FX30 in MOVIE / Mass Storage)
+sudo .venv/bin/python -I -B run_fx30_opengate.py --probe --allow-flash-staging
+```

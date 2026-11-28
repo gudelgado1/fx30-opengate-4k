@@ -1,0 +1,19 @@
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# macOS metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Runtime logs, sessions & camera dumps
+logs/
+camera_private/
+*.bin
+*.MP4
+*.mp4
+*.XML
