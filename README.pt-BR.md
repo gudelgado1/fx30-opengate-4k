@@ -57,10 +57,17 @@ python3 -m venv .venv
 ## Como Usar
 
 ### 1. Verificação de Integridade Offline (sem câmera)
-Verifica SHA-256, cabeçalhos ELF64 AArch64, imports de `libsencore.so` e `.init_array` dos 6 binários:
+Verifica SHA-256, cabeçalhos ELF64 AArch64, imports de `libsencore.so` e `.init_array` dos 7 binários:
 
 ```zsh
 .venv/bin/python -I -B run_fx30_opengate.py --verify-offline
+```
+
+### 1b. Gate Offline de Composição dos Helpers AP (sem câmera)
+Reaplica os quatro helpers AP sobre um probe `av-cam.bin` real e confere ausência de conflitos de guard/site, cobertura completa de `23.98p` (`30/30` registros four-K XAVC HS/S em `2560`), `29.97p` (`14/14`), `XAVC S-I` (`15/15`) e idempotência em reexecução:
+
+```zsh
+.venv/bin/python -I -B scripts/verify_ap_composition.py
 ```
 
 ### 2. Aplicar 4K Open Gate Pro (1 sessão USB, ~10 segundos)
@@ -116,7 +123,7 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 ├── bins/                         # 6 helpers ELF AArch64 validados + SHA256SUMS.txt
 ├── sources/                      # Código C exato dos 3 helpers CP (v7, dmmwb, probe)
 ├── builders/                     # Scripts Python reprodutíveis de build (clang + zig)
-├── scripts/                      # QA de clipes (qa_verify_clip.py) e utilitário MP4
+├── scripts/                      # Gate de composição AP (verify_ap_composition.py), QA de clipes (qa_verify_clip.py) e utilitário MP4
 ├── kit/                          # Transporte USB com guarda + Sony-PMCA-RE pinado
 ├── CONTEXT_FOR_AGENT.md          # Mapa completo de engenharia reversa e handoff técnico
 ├── AGENTS.md                     # Regras rígidas de segurança para agentes de IA
@@ -136,6 +143,7 @@ Todos os hashes conferem com [`bins/SHA256SUMS.txt`](bins/SHA256SUMS.txt):
 |---|---|---:|---|
 | `bins/libJit_level19_fx30og_v5.so` | AP: `23.98p` e `25p` XAVC HS/S + `T2` completo + ordem dual-core `A0-unit` | 25.960 B | `f693d89abca68ffae1d64d159d12c1230e23a0413ddb3502621b6786c3316305` |
 | `bins/libJit_level19_fx30_30p_v2.so` | AP: `29.97p` XAVC HS/S (composição idempotente com `v5`) | 25.960 B | `4c1f4dbc26257b32c3da5a0178ca2b73707c1db6e912563d0d41aa0221f4e66f` |
+| `bins/libJit_level19_fx30_24p_4k_v1.so` | AP: cobre os 18 registros four-K `23.98p`/`25p` XAVC HS/S que o `fx30og_v5` deixava sem patch (12 + 18 = 30/30) | 25.960 B | `64478fdecce32dacba8069489064477eabfcdca9c7903a2c46653ec168f3dfa7` |
 | `bins/libJit_level19_fx30_si_2560_v1.so` | AP: `23.98p / 25p / 29.97p` XAVC S-I 4K All-Intra (15 chaves, `r1=1280`, AVC L6.0) | 25.960 B | `959839a1ad645e2073e5444247df64b643453b052d5e2112ca523431ab0fb5e6` |
 | `bins/fx30_cp_30p_v7.so` | CP: IMX684 `5952×3968`, `div=2` 29.97p, `3840×2560`, LCD/HDMI 3:2, HDMI AF (15 páginas estáticas, 561 entradas) | 12.896 B | `ce6a593020a4d369b2ae67840e2bbb9575ba9db62c725c243cee757947618dad` |
 | `bins/fx30_dmmwb_safe_v2.so` | CP: expansão do pool DMM `0x57f` (`23.53 MB → 28.50 MB`, total `58 MB ≤ 71 MB`) | 4.744 B | `454941d7d03073212d3972b70c7363ed2d0cca484689038cdb5123cd671d0f3b` |

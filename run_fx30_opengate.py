@@ -34,6 +34,10 @@ AP_BINS = {
         BINS / "libJit_level19_fx30_si_2560_v1.so",
         "959839a1ad645e2073e5444247df64b643453b052d5e2112ca523431ab0fb5e6",
     ),
+    "fx30_24p_4k_v1": (
+        BINS / "libJit_level19_fx30_24p_4k_v1.so",
+        "64478fdecce32dacba8069489064477eabfcdca9c7903a2c46653ec168f3dfa7",
+    ),
 }
 
 CP_BINS = {
@@ -379,7 +383,7 @@ def main():
             decode_probe(out)
         return
 
-    ap_queue = ["fx30og_v5", "fx30_30p_v2", "fx30_si_2560_v1"]
+    ap_queue = ["fx30og_v5", "fx30_24p_4k_v1", "fx30_30p_v2", "fx30_si_2560_v1"]
     cp_path, _ = CP_BINS["fx30_cp_30p_v7"]
     dmm_path, _ = CP_BINS["fx30_dmmwb_safe_v2"]
     cp_queue = [

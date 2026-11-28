@@ -42,14 +42,15 @@ Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's
 | `bins/libJit_level19_fx30og_v5.so` | AP helper: `23.98p` & `25p` XAVC HS/S + 5-row dual-core `libmpr.so` (`T2`) + `0x3926E8` two-core order | 25,960 B | `f693d89abca68ffae1d64d159d12c1230e23a0413ddb3502621b6786c3316305` |
 | `bins/libJit_level19_fx30_30p_v2.so` | AP helper: `29.97p` XAVC HS/S (identical `T2` & `0x3926E8` order for idempotent composition) | 25,960 B | `4c1f4dbc26257b32c3da5a0178ca2b73707c1db6e912563d0d41aa0221f4e66f` |
 | `bins/libJit_level19_fx30_si_2560_v1.so` | AP helper: `23.98p`/`25p`/`29.97p` XAVC S-I 4K All-Intra (`T1=94/132`, all 15 S-I keys `105204..105209, 105217..105219, 205204..205209`, `r1=1280`, AVC level `60`, full 19-slot `T2`) | 25,960 B | `959839a1ad645e2073e5444247df64b643453b052d5e2112ca523431ab0fb5e6` |
+| `bins/libJit_level19_fx30_24p_4k_v1.so` | AP helper: gap-fill for the 18 four-K XAVC HS/S `23.98p`/`25p` mode records `fx30og_v5` never patched (`T1=76/132`: 4 fixed + 4 sites × 18 keys) | 25,960 B | `64478fdecce32dacba8069489064477eabfcdca9c7903a2c46653ec168f3dfa7` |
 | `bins/fx30_cp_30p_v7.so` | CP helper: IMX684 `5952×3968` readout, `M2/M4` native `div=2` (`29.97p`), `outsz=3840×2560`, LCD 3:2, Clean HDMI 3:2, Cinema OSD HDMI 3:2, HDMI AF/Tracking visibility (561 entries across 15 static CP 4KB pages) | 12,896 B | `ce6a593020a4d369b2ae67840e2bbb9575ba9db62c725c243cee757947618dad` |
 | `bins/fx30_dmmwb_safe_v2.so` | CP helper: expands 2× `0x57f` DMM units `23.53 MB → 28.50 MB` and steers 3rd unit to `0x8fe` (`1.00 MB`, total `58 MB ≤ 71 MB` parent `0x6fa`) | 4,744 B | `454941d7d03073212d3972b70c7363ed2d0cca484689038cdb5123cd671d0f3b` |
 | `bins/fx30_read_probe_v2.so` | CP read-only probe (`--probe` in Movie mode, dumps `1024 B` active imager/P2S/outsz/LCD state) | 5,832 B | `43c0ec9d8b976b70863859d8c7f4ede0f6324cdd536b66904cad35603d4f1cb7` |
 
 - `run_fx30_opengate.py` / `RUN_FX30_OPENGATE.command` — single-session USB injector & interactive macOS launcher.
 - `sources/` — exact `.c` sources for all 3 CP helpers (`fx30_cp_30p_v7.c`, `fx30_dmmwb_safe_v2.c`, `fx30_read_probe_v2.c`).
-- `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`.
-- `scripts/` — `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam) and `fix_mp4_2560.py`.
+- `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`, `build_fx30_24p_4k_v1.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`. The AP helpers are pure byte-splices of a prebuilt `libJit` base and only need the live `av-cam.bin` probe (`FX30_PROBE=<path>` to override the default search).
+- `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam) and `fix_mp4_2560.py`.
 - `kit/` & `.venv/` — PMCA-RE USB service transport and isolated Python virtualenv with `pyusb`.
 
 ---
@@ -57,10 +58,11 @@ Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's
 ## 4. Architecture & Exact Patch Map
 
 ### 4.1 AP Helpers (Linux `aarch64` — `libmpr.so` & `libav.so`)
-All 3 AP helpers (`fx30og_v5`, `fx30_30p_v2`, `fx30_si_2560_v1`) run sequentially inside **1 USB service session** and share:
+All 4 AP helpers (`fx30og_v5`, `fx30_24p_4k_v1`, `fx30_30p_v2`, `fx30_si_2560_v1`) run sequentially inside **1 USB service session** and share:
 - **Dual-core `A0-unit` ordering (`0x3926E8`)**: `[0x477, 0x486, 0x474, 0x47a]` — critical to prevent red-screen crashes in `XAVC S-I 4K` All-Intra.
 - **Full 5-row `T2` (`libmpr.so`)**: covers `comb[0,2,5,7,9]` (`0x2CB216` etc.) and `wtr[0,2,5,7,9]` (`0x2E0BB6..0x2E0CB2`). Missing `comb[9]`/`wtr[9]` caused `XAVC S-I` REC crashes in earlier builds.
 - **`XAVC S-I 4K` (`fx30_si_2560_v1`)**: `r1=1280` (half of 2560 for 2-core tile split) and AVC Level `60` (required for `3840×2560` macroblock/bitrate compliance).
+- **`XAVC HS/S 23.98p` coverage (`fx30_24p_4k_v1`)**: `av-cam.bin` keys carry the real frame rate at `+0x78`. At `24` there are **30** four-K S/HS mode records; at `30` there are **14**. `fx30og_v5` only ever patched **12** of the 24 fps ones while `fx30_30p_v2` patched **14/14** of the 30 fps ones — the only structural asymmetry between "29.97p never breaks" and "23.98p can come back 16:9-in-3:2 after a codec-family switch". The 24 fps records come in twins that are byte-identical apart from three variant bytes (`+0x36`, `+0x3f`, `+0xe8`), and `fx30og_v5` covers only one twin of each pair: e.g. `101607` is patched while its duplicate `101613` is not. `fx30_24p_4k_v1` patches the missing **18** with the identical four-site template (`ds+0x58` u16, `pf-0x1a` u16, `pf+0x18` u32, `pf+0x6c` u16, all `2160 → 2560`), so `12 + 18 = 30/30`. The key sets are disjoint and no site is written twice with a different target, so composition stays idempotent in any queue order.
 
 ### 4.2 CP Helper (`fx30_cp_30p_v7.so` — ARM Thumb-2 RTOS, `BASE = 0x000C0000`)
 All **561 entries** live in **15 static 4KB CP pages** (limit 64) with strict dump pre-check and readback verification:
@@ -102,6 +104,7 @@ All **561 entries** live in **15 static 4KB CP pages** (limit 64) with strict du
 - `C1360.MP4`: `XAVC S 4K` `23.976 fps` `3840×2560` `96.9 Mbps` — `0/263` drops.
 - `C1361.MP4`: `XAVC S 4K` `29.970 fps` `3840×2560` `140.1 Mbps` — `0/1139` drops.
 - STBY bottom artifact in `XAVC S-I 4K 23.98p`: verified eliminated with `fx30_dmmwb_safe_v2.so`.
+- **PENDING**: `fx30_24p_4k_v1` (the 18-key `23.98p`/`25p` XAVC HS/S gap-fill) is verified **offline only** — probe guards, T1/T2 encoding, four-helper composition (`23.98p` 30/30, `29.97p` 14/14, S-I 15/15), conflict-freedom and rerun idempotency. It has **not** been run on hardware yet; the gate is the S-I ↔ S/HS switch test at both `23.98p` and `29.97p` with `scripts/qa_verify_clip.py`.
 - HDMI Clean 3:2 (`1620×1080`), HDMI Cinema OSD 3:2 (`1216×810`), LCD 3:2 across HDMI plug/unplug, and HDMI AF (`Spot`/`Center Fix`/`Expand Spot`/`Zone`/`Wide`/Tracking) + REC with HDMI connected: all hardware-verified on FX30 + Atomos with `fx30_cp_30p_v7.so`.
 
 ---
@@ -110,6 +113,9 @@ All **561 entries** live in **15 static 4KB CP pages** (limit 64) with strict du
 ```zsh
 # Offline SHA-256 & ELF integrity check (safe, no camera required)
 .venv/bin/python -I -B run_fx30_opengate.py --verify-offline
+
+# Offline AP-helper composition gate: 23.98p 30/30, 29.97p 14/14, S-I 15/15 (safe, no camera)
+.venv/bin/python -I -B scripts/verify_ap_composition.py
 
 # Live injection (FX30 in STILLS / Mass Storage)
 sudo .venv/bin/python -I -B run_fx30_opengate.py --opengate-pro --allow-flash-staging
