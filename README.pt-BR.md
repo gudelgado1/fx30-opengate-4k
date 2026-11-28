@@ -154,6 +154,6 @@ Para a referência técnica completa de engenharia reversa (endereços, instruç
 ---
 
 ## Créditos e Licença
-- Nauck.Rec
+- Nauck.Rec (https://github.com/NauckNauck/NAUCKREC-FX30-UNLOCK-OPENGATE-)
 - O transporte de serviço USB usa um subconjunto pinado do [**Sony-PMCA-RE**](https://github.com/ma1co/Sony-PMCA-RE) por `ma1co` (Licença MIT).
 - Distribuído sob a [Licença MIT](LICENSE).
