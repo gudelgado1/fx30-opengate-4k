@@ -4,7 +4,7 @@
 
 Release validado em hardware de **4K Open Gate 3:2 (`3840×2560`)** em tempo de execução para a **Sony ILME-FX30 (Firmware 6.01 / sensor APS-C 6K IMX684 / BIONZ XR)**.
 
-Ativa leitura integral 3:2 do sensor (**`5952×3968` → `3840×2560`**) em **1 sessão USB (~10 segundos)** sem tocar em partições de firmware NAND, com zero drops em **XAVC HS 4K**, **XAVC S 4K** e **XAVC S-I 4K (All-Intra)** em **23.98p, 25p e 29.97p**, além de monitoramento 3:2 correto e caixas de AF/Tracking tanto no LCD da câmera quanto em monitores HDMI externos.
+Ativa leitura integral 3:2 do sensor (**`5952×3968` → `3840×2560`**) em **1 sessão USB (~10 segundos)** com zero drops em **XAVC HS 4K**, **XAVC S 4K** e **XAVC S-I 4K (All-Intra)** em **23.98p, 25p e 29.97p**, além de monitoramento 3:2 correto e caixas de AF/Tracking tanto no LCD da câmera quanto em monitores HDMI externos.
 
 ---
 
@@ -154,6 +154,6 @@ Para a referência técnica completa de engenharia reversa (endereços, instruç
 ---
 
 ## Créditos e Licença
-
+- Nauck.Rec
 - O transporte de serviço USB usa um subconjunto pinado do [**Sony-PMCA-RE**](https://github.com/ma1co/Sony-PMCA-RE) por `ma1co` (Licença MIT).
 - Distribuído sob a [Licença MIT](LICENSE).
