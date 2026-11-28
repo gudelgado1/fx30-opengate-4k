@@ -4,7 +4,7 @@
 
 Hardware-verified runtime **4K Open Gate 3:2 (`3840×2560`)** release for the **Sony ILME-FX30 (Firmware 6.01 / IMX684 APS-C 6K sensor / BIONZ XR)**.
 
-Applies full-height **3:2 (`5952×3968` → `3840×2560`)** oversampled readout in **one USB service session (~10 seconds)** without touching NAND firmware partitions, with zero dropped frames across **XAVC HS 4K**, **XAVC S 4K**, and **XAVC S-I 4K (All-Intra)** at **23.98p, 25p, and 29.97p**, plus full 3:2 monitoring and AF/Tracking overlays on both the camera LCD and external HDMI monitors.
+Applies full-height **3:2 (`5952×3968` → `3840×2560`)** oversampled readout in **one USB service session (~10 seconds)** with zero dropped frames across **XAVC HS 4K**, **XAVC S 4K**, and **XAVC S-I 4K (All-Intra)** at **23.98p, 25p, and 29.97p**, plus full 3:2 monitoring and AF/Tracking overlays on both the camera LCD and external HDMI monitors.
 
 ---
 
