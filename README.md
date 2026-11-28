@@ -1,4 +1,4 @@
-# Sony ILME-FX30 — 4K Open Gate 3:2 Pro (`3840×2560`)
+# Sony ILME-FX30 — 4K Open Gate 3:2 (`3840×2560`)
 
 > **Languages:** **English** | [Português (PT-BR)](README.pt-BR.md)
 
@@ -154,6 +154,6 @@ For the full reverse-engineering reference (exact addresses, Thumb-2 encodings, 
 ---
 
 ## Credits & License
-
+- Nauck.Rec
 - USB service transport uses a pinned subset of [**Sony-PMCA-RE**](https://github.com/ma1co/Sony-PMCA-RE) by `ma1co` (MIT License).
 - Released under the [MIT License](LICENSE).
