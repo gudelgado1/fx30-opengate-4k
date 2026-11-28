@@ -154,6 +154,6 @@ For the full reverse-engineering reference (exact addresses, Thumb-2 encodings, 
 ---
 
 ## Credits & License
-- Nauck.Rec
+- Nauck.Rec (https://github.com/NauckNauck/NAUCKREC-FX30-UNLOCK-OPENGATE-)
 - USB service transport uses a pinned subset of [**Sony-PMCA-RE**](https://github.com/ma1co/Sony-PMCA-RE) by `ma1co` (MIT License).
 - Released under the [MIT License](LICENSE).
