@@ -94,7 +94,7 @@ Understanding Sony's warmboot behavior (`warm.mode=2`) is essential on set:
 
 - **Continuous shooting day:** Keep the camera **powered ON** (set *Power Save Start Time* to `Off`, powered via USB-C PD or V-Mount). Open Gate stays active all day.
 - **Power switch OFF → ON (battery kept inside):** The **CP resets to stock (`16:9`)**, while the **AP (`libmpr.so` / `libav.so`) persists in RAM (`3840×2560`)**. Recording in this mixed state produces a `3840×2560` file with 200 px top/bottom black bars (16:9 letterboxed inside 3:2), and the LCD can show a magenta strip at the bottom of the standby image right after a mode change (see `CONTEXT_FOR_AGENT.md` §5.2).
-  - **To re-activate Open Gate:** Re-run `--opengate-pro`. The 3 AP helpers are idempotent (they report `NOTHING TO DO` if already applied) and only CP `v7` + `dmmwb` are re-applied.
+  - **To re-activate Open Gate:** Re-run `--opengate-pro`. All 4 AP helpers are idempotent (they report `NOTHING TO DO` if already applied) and only CP `v7` + `dmmwb` are re-applied.
   - **Rule of thumb:** a magenta strip at the bottom of standby means the CP state is stale. Re-run `--opengate-pro`; do not record in that state.
   - **To return 100% to stock (`16:9`):** Turn the camera OFF and **remove the battery for ~10 seconds** to clear both AP WBI and CP RAM.
 
@@ -111,6 +111,9 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 
 # Verify recorded MP4 resolution, fps, frame drops, and dual-core seam
 .venv/bin/python -I -B scripts/qa_verify_clip.py /Volumes/<CARD>/M4ROOT/CLIP/CXXXX.MP4
+
+# Compare AVWN tables across two live probe dumps (confirms 30/30 23.98p & 14/14 29.97p survival)
+.venv/bin/python -I -B scripts/compare_probes.py <baseline_probe.bin> <live_probe.bin>
 ```
 
 ---
@@ -121,10 +124,10 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 .
 ├── run_fx30_opengate.py          # Single-session USB service injector & offline verifier
 ├── RUN_FX30_OPENGATE.command     # Interactive macOS double-click launcher
-├── bins/                         # 6 hardware-verified AArch64 ELF helpers + SHA256SUMS.txt
+├── bins/                         # 7 hardware-verified AArch64 ELF helpers + SHA256SUMS.txt
 ├── sources/                      # Exact C sources for the 3 CP helpers (v7, dmmwb, probe)
 ├── builders/                     # Reproducible Python generators/compilers (clang + zig)
-├── scripts/                      # AP composition gate (verify_ap_composition.py), clip QA (qa_verify_clip.py) & MP4 helper
+├── scripts/                      # AP composition gate (verify_ap_composition.py), probe diff (compare_probes.py), clip QA (qa_verify_clip.py) & MP4 helper
 ├── kit/                          # Guarded USB service transport + pinned Sony-PMCA-RE
 ├── CONTEXT_FOR_AGENT.md          # Complete RE address map, patch details & agent handoff
 ├── AGENTS.md                     # Hard safety constraints for AI agents
@@ -156,6 +159,7 @@ All hashes match [`bins/SHA256SUMS.txt`](bins/SHA256SUMS.txt):
 
 For the full reverse-engineering reference (exact addresses, Thumb-2 encodings, verification logs, and why `5.7K` was retired), see [`CONTEXT_FOR_AGENT.md`](CONTEXT_FOR_AGENT.md).
 
+- **Full 4K mode-table coverage across codec/fps switches (`fx30_24p_4k_v1.so`):** Composes idempotently with `fx30og_v5`, `fx30_30p_v2`, and `fx30_si_2560_v1` to cover all `30/30` `23.98p`/`25p` XAVC HS/S records (filling the 18 twin keys `fx30og_v5` left unpatched), `14/14` `29.97p` XAVC HS/S records, and `15/15` `XAVC S-I` records so switching between `XAVC S-I ↔ XAVC S / HS` and `23.98p ↔ 29.97p` never reverts to a truncated 16:9-in-3:2 frame.
 - **Zero dynamic CP RAM tables touched:** All 561 entries in `fx30_cp_30p_v7.so` target 15 static 4 KB CP pages with strict pre-check and post-write readback verification. Dynamic IPC buffers (`0x00fe08a8..0x01171bxx`) and RTOS heap (`0x01903xxx`) are never modified.
 - **Static 42-byte Cinema HDMI VDF patch (`0x001e322a..0x001e3255`):** Triggers exclusively when `display == HDMI` and `OSD sub-rect == 480×360` (`HDMI Info. Display = On`), computing `out.w = (out.h * 3) >> 1` and `out.x = (disp_W - out.w) >> 1` for pixel-symmetric 3:2 framing inside the Cinema status bars.
 - **Static 3× 2-byte HDMI AF/Tracking patches (`0x001284e6`, `0x00128c9c`, `0x00129462`):** Bypasses the 4:3 LCD `±5 px` rect guard on HDMI so `cpActAfWindow`, `cpActAfWindowRemoteSend`, and `cpActTrackingFrame` render all focus modes accurately against the live 3:2 HDMI display rect.

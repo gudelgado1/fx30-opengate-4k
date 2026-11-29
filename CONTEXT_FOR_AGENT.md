@@ -28,7 +28,7 @@ Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's
 4. **Power-switch / Warmboot (`WBI/LIRO`, `warm.mode=2`) behavior (hardware-proven)**:
    - Turning the camera **OFF → ON** via the power switch with battery inserted **resets CP to stock (`H=3348`, `outsz=3840×2160`, LCD `16:9`)** while **AP (`libmpr.so`/`libav.so`) persists in RAM (`3840×2560`)**.
    - Recording in that mixed state produces a `3840×2560` file with top/bottom 200 px black bars (16:9 letterboxed inside 3:2).
-   - **To restore Open Gate after OFF → ON**: simply re-run `--opengate-pro` (the 3 AP helpers are idempotent and report `NOTHING TO DO` if already applied, then re-apply CP `v7` + `dmmwb`).
+   - **To restore Open Gate after OFF → ON**: simply re-run `--opengate-pro` (all 4 AP helpers are idempotent and report `NOTHING TO DO` if already applied, then re-apply CP `v7` + `dmmwb`).
    - **To return 100% to stock**: remove the battery for **~10 seconds** to clear both AP WBI and CP.
 5. **5.7K (`5760×3840`) was intentionally retired**:
    - Hardware tests proved BIONZ XR Long-GOP encoder drops ~20% frames (`19.1 fps` effective across 260M 4:2:2, 260M 4:2:0, and 50M 4:2:2), `XAVC S-I` hits a DMM pool conflict, and 5.7K is only a 2nd-stage scaler upscale of the ~4.3K front-end image (no extra optical detail over `3840×2560`).
@@ -50,7 +50,7 @@ Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's
 - `run_fx30_opengate.py` / `RUN_FX30_OPENGATE.command` — single-session USB injector & interactive macOS launcher.
 - `sources/` — exact `.c` sources for all 3 CP helpers (`fx30_cp_30p_v7.c`, `fx30_dmmwb_safe_v2.c`, `fx30_read_probe_v2.c`).
 - `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`, `build_fx30_24p_4k_v1.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`. The AP helpers are pure byte-splices of a prebuilt `libJit` base and only need the live `av-cam.bin` probe (`FX30_PROBE=<path>` to override the default search).
-- `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam) and `fix_mp4_2560.py`.
+- `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `compare_probes.py` (compares AVWN tables across two probe dumps), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam) and `fix_mp4_2560.py`.
 - `kit/` & `.venv/` — PMCA-RE USB service transport and isolated Python virtualenv with `pyusb`.
 
 ---
@@ -240,6 +240,9 @@ VDF rects), and a table fix there becomes plausible.
 
 # Offline AP-helper composition gate: 23.98p 30/30, 29.97p 14/14, S-I 15/15 (safe, no camera)
 .venv/bin/python -I -B scripts/verify_ap_composition.py
+
+# Compare AVWN tables between two live probe dumps (safe, no camera)
+.venv/bin/python -I -B scripts/compare_probes.py <baseline_probe.bin> <live_probe.bin>
 
 # Live injection (FX30 in STILLS / Mass Storage)
 sudo .venv/bin/python -I -B run_fx30_opengate.py --opengate-pro --allow-flash-staging

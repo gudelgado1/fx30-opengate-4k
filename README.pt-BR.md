@@ -1,4 +1,4 @@
-# Sony ILME-FX30 — 4K Open Gate 3:2 Pro (`3840×2560`)
+# Sony ILME-FX30 — 4K Open Gate 3:2 (`3840×2560`)
 
 > **Idiomas:** [English](README.md) | **Português (PT-BR)**
 
@@ -93,8 +93,9 @@ Ao concluir:
 Entender o warmboot da Sony (`warm.mode=2`) é essencial em set:
 
 - **Diária contínua:** Mantenha a câmera **ligada** (*Power Save Start Time* em `Off`, alimentada por USB-C PD ou V-Mount). O Open Gate permanece ativo o dia inteiro.
-- **Desligar e ligar pela chave ON/OFF (mantendo a bateria):** O **CP zera para stock (`16:9`)**, mas o **AP (`libmpr.so` / `libav.so`) persiste em RAM (`3840×2560`)**. Gravar nesse estado misto gera um arquivo `3840×2560` com tarjas pretas de 200 px em cima e embaixo (16:9 letterbox dentro de 3:2).
-  - **Para reativar o Open Gate:** Rode `--opengate-pro` novamente (os 3 helpers AP são idempotentes e retornam `NOTHING TO DO` se já aplicados, reaplicando apenas o CP `v7` + `dmmwb`).
+- **Desligar e ligar pela chave ON/OFF (mantendo a bateria):** O **CP zera para stock (`16:9`)**, mas o **AP (`libmpr.so` / `libav.so`) persiste em RAM (`3840×2560`)**. Gravar nesse estado misto gera um arquivo `3840×2560` com tarjas pretas de 200 px em cima e embaixo (16:9 letterbox dentro de 3:2), e o LCD pode exibir uma faixa magenta na base do standby logo após trocar de modo (veja `CONTEXT_FOR_AGENT.md` §5.2).
+  - **Para reativar o Open Gate:** Rode `--opengate-pro` novamente (os 4 helpers AP são idempotentes e retornam `NOTHING TO DO` se já aplicados, reaplicando apenas o CP `v7` + `dmmwb`).
+  - **Regra prática:** se aparecer uma faixa magenta na base do standby, o estado do CP está desatualizado — rode `--opengate-pro` novamente e não grave nesse estado.
   - **Para voltar 100% para stock (`16:9`):** Desligue a câmera e **remova a bateria por ~10 segundos** para zerar tanto o AP quanto o CP.
 
 ---
@@ -110,6 +111,9 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 
 # Auditar resolução, fps, drops e emenda dual-core de um clipe gravado
 .venv/bin/python -I -B scripts/qa_verify_clip.py /Volumes/<CARTAO>/M4ROOT/CLIP/CXXXX.MP4
+
+# Comparar tabelas AVWN entre dois dumps de probe (confirma persistência 30/30 23.98p e 14/14 29.97p)
+.venv/bin/python -I -B scripts/compare_probes.py <probe_base.bin> <probe_live.bin>
 ```
 
 ---
@@ -120,10 +124,10 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 .
 ├── run_fx30_opengate.py          # Injetor USB de sessão única e verificador offline
 ├── RUN_FX30_OPENGATE.command     # Launcher interativo de duplo clique para macOS
-├── bins/                         # 6 helpers ELF AArch64 validados + SHA256SUMS.txt
+├── bins/                         # 7 helpers ELF AArch64 validados + SHA256SUMS.txt
 ├── sources/                      # Código C exato dos 3 helpers CP (v7, dmmwb, probe)
 ├── builders/                     # Scripts Python reprodutíveis de build (clang + zig)
-├── scripts/                      # Gate de composição AP (verify_ap_composition.py), QA de clipes (qa_verify_clip.py) e utilitário MP4
+├── scripts/                      # Gate de composição AP (verify_ap_composition.py), diff de probes (compare_probes.py), QA de clipes (qa_verify_clip.py) e utilitário MP4
 ├── kit/                          # Transporte USB com guarda + Sony-PMCA-RE pinado
 ├── CONTEXT_FOR_AGENT.md          # Mapa completo de engenharia reversa e handoff técnico
 ├── AGENTS.md                     # Regras rígidas de segurança para agentes de IA
@@ -155,6 +159,7 @@ Todos os hashes conferem com [`bins/SHA256SUMS.txt`](bins/SHA256SUMS.txt):
 
 Para a referência técnica completa de engenharia reversa (endereços, instruções Thumb-2, evidências de validação e por que o `5.7K` foi aposentado), leia [`CONTEXT_FOR_AGENT.md`](CONTEXT_FOR_AGENT.md).
 
+- **Cobertura completa das tabelas 4K entre trocas de codec/fps (`fx30_24p_4k_v1.so`):** Compõe de forma idempotente com `fx30og_v5`, `fx30_30p_v2` e `fx30_si_2560_v1` cobrindo `30/30` registros `23.98p`/`25p` XAVC HS/S (preenchendo os 18 registros gêmeos que `fx30og_v5` deixava sem patch), `14/14` de `29.97p` XAVC HS/S e `15/15` de `XAVC S-I` — eliminando a regressão de quadro truncado ao alternar entre `XAVC S-I ↔ XAVC S / HS` e `23.98p ↔ 29.97p`.
 - **Zero tabelas dinâmicas de RAM no CP:** Todas as 561 entradas de `fx30_cp_30p_v7.so` atuam em 15 páginas estáticas de 4 KB com pre-check rigoroso e readback pós-escrita. Buffers IPC dinâmicos (`0x00fe08a8..0x01171bxx`) e heap RTOS (`0x01903xxx`) nunca são tocados.
 - **Patch estático de 42 bytes para Cinema HDMI (`0x001e322a..0x001e3255`):** Dispara exclusivamente quando `display == HDMI` e `OSD sub-rect == 480×360` (`HDMI Info. Display = On`), calculando `out.w = (out.h * 3) >> 1` e `out.x = (disp_W - out.w) >> 1` com margens simétricas dentro das barras de informação.
 - **Patches estáticos de 3× 2 bytes para AF/Tracking no HDMI (`0x001284e6`, `0x00128c9c`, `0x00129462`):** Contornam a trava de retângulo 4:3 do LCD quando a saída é HDMI, liberando `cpActAfWindow`, `cpActAfWindowRemoteSend` e `cpActTrackingFrame` com alinhamento automático no retângulo 3:2.
