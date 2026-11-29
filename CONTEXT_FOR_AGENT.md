@@ -136,24 +136,55 @@ rejects their Rext profile, which is not a recording defect.)
 
 ### 5.2 Known residual issue (cosmetic): LCD strip after a mode switch
 
-After any mode change the LCD shows, for about `0.5 s`, the same unfilled-tail
-artifact that used to be baked into the recorded file, then converges to the
-full `3:2` frame. It is absent during REC and in the recorded file.
+After any mode change the LCD shows, for about `0.5 s`, a bright magenta strip
+inside the live view, then converges to a clean frame. It is absent during REC
+and never reaches the recorded file.
 
-Measured from a photo of the panel (`IMG_2006.HEIC`, `23.98p` STBY): the strip
-sits at roughly `85%` of the displayed frame height, which is the same relative
-position as rows `2166..2219` of `2560` (`84.6%..86.7%`), and in that frame it
-covers only the left half — matching the `C1380` signature (`C1381` had it full
-width). So it is the same artifact, not a different one.
+Measured from a photo of the panel (`IMG_2006.HEIC`, `23.98p` STBY), in the
+photo's own pixel coordinates (portrait `3024×4032`, then reduced to `620` wide
+for the scan) — not from a rescaled render, which was the first, wrong attempt:
 
-Why no table patch removes it: the file version was permanent because the writer
-was configured for `2160`, and `fx30_24p_4k_v1` corrected that. The LCD version
-self-heals, and it shows up in `29.97p` as well as `23.98p`, so the steady-state
-configuration is already right — the surface simply has not been written below
-the old boundary yet when the first frames are displayed. Removing it means
-patching the CP display-fill path (blank the surface before presenting the first
-frame), which is reverse engineering of CP code with a black-screen risk, for a
-half-second cosmetic glitch. Not attempted.
+- the live-view rectangle spans rows `258..548` (`290` rows) and columns
+  `115..488`;
+- the strip is rows `492..498` (`7` rows, `2.4%` of the height) at `81%` down;
+- horizontally it spans roughly columns `123..292` of `115..488`, the left half
+  only, with the saturated core at `135..266`.
+
+Compare with the broken recorded files: the pink band is rows `2166..2219` of
+`2560` = `54` rows, `2.11%` of the height, at `84.6%`. The strip's height ratio
+(`2.4%` vs `2.11%`, i.e. `7` rows of `290` vs `6.1`) matches within one pixel,
+and `84.6%` reading as `81%` is explained by the perspective of a hand-held photo
+of a tilted panel, which compresses the bottom of the frame more than the top.
+Left-half-only matches `C1380`; `C1381` had it full width, and that difference is
+the dual-core split — one encoder core lagging.
+
+Interpretation: the panel is showing a `2560`-row surface that is being written
+while it is displayed. Rows above the strip are the new frame, the strip is the
+unwritten gap at the old `2160` boundary (uninitialised chroma reads as magenta),
+and the rows below still hold the *previous* frame. Because the scene is static
+in the photo, the stale rows below look like ordinary image, which is why the
+defect reads as a thin line and not as a black tail.
+
+Why no table patch removes it — checked, not assumed. Comparing the probe dumps
+of the `29.97p` state and the `23.98p` state
+(`fx30_57k_probe_20261129T180737.bin` vs `…T180950.bin`):
+
+- `0x0155d43c` and `0x0155d444` (ISP `outsz`) hold `0x0a000f00` = `3840×2560` in
+  **both** states, so the patched value survives a mode switch;
+- no packed `3840×2160` record (`0x08700f00`) exists anywhere in the `34` CP
+  pages in either state, and the three packed `3840×2560` records are identical
+  in both (`0x0155d43c`, `0x0155d444`, `0x015ceb0e`).
+
+The steady-state configuration is therefore correct on the CP side, and what
+remains is a hand-off race between the writer and the display consumer, which a
+table patch cannot express.
+
+The cheap discriminating test is HDMI vs LCD observed at the same instant after
+a switch: if the strip also appears on a clean-HDMI feed, the race is upstream of
+the display (ISP/encoder writer) and no display patch can help; if HDMI stays
+clean while the LCD tears, the lag is in the LCD path, whose geometry the CP
+helper already patches (`0x001e2d3c` LCD fit, VDF rects), and a table fix there
+becomes plausible. Not attempted on hardware.
 
 ### 5.3 Verified in earlier sessions (re-check if the CP helper changes)
 
