@@ -134,7 +134,7 @@ the `23` in-scope clips on the card. (`C1354`–`C1370` are HEVC `3840×2160` 60
 clips from a different experiment and are out of scope; the software decoder
 rejects their Rext profile, which is not a recording defect.)
 
-### 5.2 Intermittent LCD strip after a mode switch — not reproduced in the current session
+### 5.2 LCD strip after a mode switch — stale CP state, not a build defect
 
 Observed **once**, in the session of `2026-11-29` that produced `IMG_2006.HEIC`:
 right after a mode change the LCD showed, for about `0.5 s`, a bright magenta
@@ -187,17 +187,26 @@ of the `29.97p` state and the `23.98p` state
   pages in either state, and the three packed `3840×2560` records are identical
   in both (`0x0155d43c`, `0x0155d444`, `0x015ceb0e`).
 
-The steady-state configuration is therefore correct on the CP side, and what
-remains is a hand-off race between the writer and the display consumer, which a
-table patch cannot express.
+The steady-state configuration is therefore correct on the CP side whenever the
+patched stack is fully applied, so a table patch has nothing to correct here.
 
-Status: not reproducible in the current session, so there is nothing to fix
-right now. If it comes back, the cheap discriminating test is HDMI vs LCD at the
-same instant after a switch: if the strip also appears on a clean-HDMI feed, the
-race is upstream of the display (ISP/encoder writer) and no display patch can
-help; if HDMI stays clean while the LCD tears, the lag is in the LCD path, whose
-geometry the CP helper already patches (`0x001e2d3c` LCD fit, VDF rects), and a
-table fix there becomes plausible. Not attempted on hardware.
+Status: resolved operationally, no patch involved. The strip appeared in a session
+whose stack state was mixed — the AP producing `3840×2560` while the CP display
+path was not in the patched state. A stock reset (which returns the CP to `16:9`
+and leaves the AP patched) followed by a full re-apply of the current script
+produces a consistent stack, and the strip does not reproduce: `IMG_2015.MOV`
+shows several format switches with zero occurrences.
+
+Operational rule, therefore: if the LCD shows a magenta strip at the bottom of
+standby, the CP state is stale — re-run `--opengate-pro`; do not record in that
+state. This is the same rule already documented for the power-cycle case.
+
+If it comes back with a demonstrably consistent stack, the cheap discriminating
+test is HDMI vs LCD at the same instant after a switch: if the strip also appears
+on a clean-HDMI feed, the race is upstream of the display (ISP/encoder writer) and
+no display patch can help; if HDMI stays clean while the LCD tears, the lag is in
+the LCD path, whose geometry the CP helper already patches (`0x001e2d3c` LCD fit,
+VDF rects), and a table fix there becomes plausible.
 
 ### 5.3 Verified in earlier sessions (re-check if the CP helper changes)
 

@@ -93,8 +93,9 @@ Once it finishes:
 Understanding Sony's warmboot behavior (`warm.mode=2`) is essential on set:
 
 - **Continuous shooting day:** Keep the camera **powered ON** (set *Power Save Start Time* to `Off`, powered via USB-C PD or V-Mount). Open Gate stays active all day.
-- **Power switch OFF → ON (battery kept inside):** The **CP resets to stock (`16:9`)**, while the **AP (`libmpr.so` / `libav.so`) persists in RAM (`3840×2560`)**. Recording in this mixed state produces a `3840×2560` file with 200 px top/bottom black bars (16:9 letterboxed inside 3:2).
+- **Power switch OFF → ON (battery kept inside):** The **CP resets to stock (`16:9`)**, while the **AP (`libmpr.so` / `libav.so`) persists in RAM (`3840×2560`)**. Recording in this mixed state produces a `3840×2560` file with 200 px top/bottom black bars (16:9 letterboxed inside 3:2), and the LCD can show a magenta strip at the bottom of the standby image right after a mode change (see `CONTEXT_FOR_AGENT.md` §5.2).
   - **To re-activate Open Gate:** Re-run `--opengate-pro`. The 3 AP helpers are idempotent (they report `NOTHING TO DO` if already applied) and only CP `v7` + `dmmwb` are re-applied.
+  - **Rule of thumb:** a magenta strip at the bottom of standby means the CP state is stale. Re-run `--opengate-pro`; do not record in that state.
   - **To return 100% to stock (`16:9`):** Turn the camera OFF and **remove the battery for ~10 seconds** to clear both AP WBI and CP RAM.
 
 ---
