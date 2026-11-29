@@ -134,13 +134,25 @@ the `23` in-scope clips on the card. (`C1354`–`C1370` are HEVC `3840×2160` 60
 clips from a different experiment and are out of scope; the software decoder
 rejects their Rext profile, which is not a recording defect.)
 
-### 5.2 Known residual issue (cosmetic): LCD strip after a mode switch
+### 5.2 Intermittent LCD strip after a mode switch — not reproduced in the current session
 
-After any mode change the LCD shows, for about `0.5 s`, a bright magenta strip
-inside the live view, then converges to a clean frame. It is absent during REC
-and never reaches the recorded file.
+Observed **once**, in the session of `2026-11-29` that produced `IMG_2006.HEIC`:
+right after a mode change the LCD showed, for about `0.5 s`, a bright magenta
+strip inside the live view, then converged to a clean frame. It is absent during
+REC and never reaches the recorded file.
 
-Measured from a photo of the panel (`IMG_2006.HEIC`, `23.98p` STBY), in the
+It is **not** a per-switch event. `IMG_2015.MOV` (portrait `1080×1920` at `120 fps`,
+`5023` frames = `41.9 s`) records several format switches — `File Format` across
+XAVC HS 4K / S 4K / S-I 4K and `Rec Frame Rate` between `23.98p` and `29.97p`,
+with Open Gate active (live view measured `~1.44` in the tilted frame, i.e. `3:2`
+under perspective) — and the strip appears in **zero** frames. The same scan on
+`IMG_2013.MOV` is also empty. The detector was validated on the two known
+positives it must find: it fires on the strip in `IMG_2006.HEIC` and on the
+magenta `AF/MF` sidebar icon in the camera menu (the only magenta in `IMG_2015`,
+`7.58..8.74 s`, `24 px` run at the left edge of the panel — a menu icon, not the
+artifact).
+
+Measured from that photo of the panel (`IMG_2006.HEIC`, `23.98p` STBY), in the
 photo's own pixel coordinates (portrait `3024×4032`, then reduced to `620` wide
 for the scan) — not from a rescaled render, which was the first, wrong attempt:
 
@@ -158,12 +170,12 @@ of a tilted panel, which compresses the bottom of the frame more than the top.
 Left-half-only matches `C1380`; `C1381` had it full width, and that difference is
 the dual-core split — one encoder core lagging.
 
-Interpretation: the panel is showing a `2560`-row surface that is being written
-while it is displayed. Rows above the strip are the new frame, the strip is the
-unwritten gap at the old `2160` boundary (uninitialised chroma reads as magenta),
-and the rows below still hold the *previous* frame. Because the scene is static
-in the photo, the stale rows below look like ordinary image, which is why the
-defect reads as a thin line and not as a black tail.
+Interpretation (hypothesis, not proven): the panel was showing a `2560`-row
+surface while it was being written. Rows above the strip are the new frame, the
+strip is the unwritten gap at the old `2160` boundary (uninitialised chroma reads
+as magenta), and the rows below still hold the *previous* frame. Because the scene
+is static in the photo, the stale rows below look like ordinary image, which is
+why the defect read as a thin line and not as a black tail.
 
 Why no table patch removes it — checked, not assumed. Comparing the probe dumps
 of the `29.97p` state and the `23.98p` state
@@ -179,12 +191,13 @@ The steady-state configuration is therefore correct on the CP side, and what
 remains is a hand-off race between the writer and the display consumer, which a
 table patch cannot express.
 
-The cheap discriminating test is HDMI vs LCD observed at the same instant after
-a switch: if the strip also appears on a clean-HDMI feed, the race is upstream of
-the display (ISP/encoder writer) and no display patch can help; if HDMI stays
-clean while the LCD tears, the lag is in the LCD path, whose geometry the CP
-helper already patches (`0x001e2d3c` LCD fit, VDF rects), and a table fix there
-becomes plausible. Not attempted on hardware.
+Status: not reproducible in the current session, so there is nothing to fix
+right now. If it comes back, the cheap discriminating test is HDMI vs LCD at the
+same instant after a switch: if the strip also appears on a clean-HDMI feed, the
+race is upstream of the display (ISP/encoder writer) and no display patch can
+help; if HDMI stays clean while the LCD tears, the lag is in the LCD path, whose
+geometry the CP helper already patches (`0x001e2d3c` LCD fit, VDF rects), and a
+table fix there becomes plausible. Not attempted on hardware.
 
 ### 5.3 Verified in earlier sessions (re-check if the CP helper changes)
 
