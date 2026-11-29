@@ -98,14 +98,56 @@ All **561 entries** live in **15 static 4KB CP pages** (limit 64) with strict du
 ---
 
 ## 5. Hardware Verification Evidence Summary
-- `C1357.MP4`: `XAVC S-I 4K` `29.970 fps` `3840×2560` `284.0 Mbps` — `915/915` All-Intra keyframes, `0` drops, invisible seam (`0.67 / 1.06 / 0.66`).
-- `C1358.MP4`: `XAVC S-I 4K` `23.976 fps` `3840×2560` `229.0 Mbps` — `0/263` drops.
-- `C1359.MP4`: `XAVC HS 4K` `23.976 fps` `3840×2560` `50.3 Mbps` — `0/299` drops.
-- `C1360.MP4`: `XAVC S 4K` `23.976 fps` `3840×2560` `96.9 Mbps` — `0/263` drops.
-- `C1361.MP4`: `XAVC S 4K` `29.970 fps` `3840×2560` `140.1 Mbps` — `0/1139` drops.
-- STBY bottom artifact in `XAVC S-I 4K 23.98p`: verified eliminated with `fx30_dmmwb_safe_v2.so`.
-- **PENDING**: `fx30_24p_4k_v1` (the 18-key `23.98p`/`25p` XAVC HS/S gap-fill) is verified **offline only** — probe guards, T1/T2 encoding, four-helper composition (`23.98p` 30/30, `29.97p` 14/14, S-I 15/15), conflict-freedom and rerun idempotency. It has **not** been run on hardware yet; the gate is the S-I ↔ S/HS switch test at both `23.98p` and `29.97p` with `scripts/qa_verify_clip.py`.
-- HDMI Clean 3:2 (`1620×1080`), HDMI Cinema OSD 3:2 (`1216×810`), LCD 3:2 across HDMI plug/unplug, and HDMI AF (`Spot`/`Center Fix`/`Expand Spot`/`Zone`/`Wide`/Tracking) + REC with HDMI connected: all hardware-verified on FX30 + Atomos with `fx30_cp_30p_v7.so`.
+
+Clip numbers on the card are recycled between sessions: `C1357` was a 5.7K HEVC
+experiment in one session and a different clip later. Key evidence to the file's
+own `ffprobe` output and mtime, never to the number alone.
+
+### 5.1 Recording integrity — verified on hardware 2026-11-29
+
+Build: `fx30_24p_4k_v1` SHA-256 `64478fde…`, loaded via `--opengate-pro`
+(`ap_queue = fx30og_v5, fx30_24p_4k_v1, fx30_30p_v2, fx30_si_2560_v1`;
+`cp_queue = fx30_cp_30p_v7, fx30_dmmwb_safe_v2`).
+
+Method: decode one frame with `ffmpeg -ss 1 -frames:v 1 -pix_fmt gray`, take the
+mean of each row. A healthy `3840×2560` Open Gate frame has image content down to
+row `2559`. A broken one ends near row `2154`, followed by black and a pink band
+at rows `2166..2219`.
+
+| clip | codec | fps | measurement |
+|---|---|---|---|
+| `C1382` | XAVC S-I | 29.97p | `last_img=2559`, `0` dark rows |
+| `C1383` | XAVC S-I | 23.98p | `last_img=2559`, `0` dark rows |
+| `C1384` | XAVC S-I | 29.97p | `last_img=2559`, `0` dark rows |
+| `C1385` | XAVC S-I | 23.98p | `last_img=2559`, `0` dark rows |
+| `C1386` | XAVC S-I | 29.97p | `last_img=2559`, `0` dark rows |
+| `C1387`–`C1397` | XAVC S-I | 23.98p | `last_img=2559`, `0` dark rows |
+| `C1398`–`C1400` | XAVC S | 23.98p | `last_img=2559`, `0` dark rows |
+| `C1401`–`C1402` | XAVC HS | 23.98p | `last_img=2559`, `0` dark rows |
+| `C1378`, `C1379` | XAVC S | 29.97p | `last_img=2559`, `0` dark rows |
+
+`C1385` → `C1386` → `C1387` is the `23.98p → 29.97p → 23.98p` round trip that
+used to leave the tail of the frame unfilled, and `C1398`–`C1402` cover the
+S-I ↔ S/HS codec-family switch. All three codec families record full
+`3840×2560` at `23.98p`, so the switch trigger is gone: `0` broken clips among
+the `23` in-scope clips on the card. (`C1354`–`C1370` are HEVC `3840×2160` 60p
+clips from a different experiment and are out of scope; the software decoder
+rejects their Rext profile, which is not a recording defect.)
+
+### 5.2 Known residual issue (cosmetic)
+
+Right after a mode switch the LCD shows a purple strip at the bottom edge of the
+standby image for about `0.5 s`, then converges to the full `3:2` frame. It is
+absent during REC and does not affect the recorded file. Cause not identified.
+
+### 5.3 Verified in earlier sessions (re-check if the CP helper changes)
+
+- HDMI Clean 3:2 (`1620×1080`), HDMI Cinema OSD 3:2 (`1216×810`), LCD 3:2 across
+  HDMI plug/unplug, and HDMI AF (`Spot`/`Center Fix`/`Expand Spot`/`Zone`/`Wide`/
+  Tracking) + REC with HDMI connected: hardware-verified on FX30 + Atomos with
+  `fx30_cp_30p_v7.so`.
+- STBY bottom artifact in `XAVC S-I 4K 23.98p`: eliminated with
+  `fx30_dmmwb_safe_v2.so`.
 
 ---
 
