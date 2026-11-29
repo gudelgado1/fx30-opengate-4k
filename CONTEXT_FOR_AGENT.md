@@ -130,9 +130,23 @@ at rows `2166..2219`.
 used to leave the tail of the frame unfilled, and `C1398`–`C1402` cover the
 S-I ↔ S/HS codec-family switch. All three codec families record full
 `3840×2560` at `23.98p`, so the switch trigger is gone: `0` broken clips among
-the `23` in-scope clips on the card. (`C1354`–`C1370` are HEVC `3840×2160` 60p
-clips from a different experiment and are out of scope; the software decoder
-rejects their Rext profile, which is not a recording defect.)
+the `23` in-scope clips on the card.
+
+The same dumps prove the mechanism, not just the symptom. `scripts/compare_probes.py`
+compares the `AVWN` table (base `0x380000`, `0x60000` bytes) of the `29.97p` dump
+against the `23.98p` dump:
+
+- all `30` keys of the `23.98p`/`25p` table hold `2560` in every patched site,
+  `0` hold `2160`, `0` are mixed;
+- all `14` keys of the `29.97p` table hold `2560`, none `2160`;
+- **`0` raw bytes differ** between the two states.
+
+So the gap-fill is not re-derived on a switch: it is static table data that is
+identical in both states, which is why switching fps cannot undo it.
+
+(`C1354`–`C1370` are HEVC `3840×2160` 60p clips from a different experiment and
+are out of scope; the software decoder rejects their Rext profile, which is not a
+recording defect.)
 
 ### 5.2 LCD strip after a mode switch — stale CP state, not a build defect
 
