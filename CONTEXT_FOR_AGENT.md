@@ -134,11 +134,26 @@ the `23` in-scope clips on the card. (`C1354`–`C1370` are HEVC `3840×2160` 60
 clips from a different experiment and are out of scope; the software decoder
 rejects their Rext profile, which is not a recording defect.)
 
-### 5.2 Known residual issue (cosmetic)
+### 5.2 Known residual issue (cosmetic): LCD strip after a mode switch
 
-Right after a mode switch the LCD shows a purple strip at the bottom edge of the
-standby image for about `0.5 s`, then converges to the full `3:2` frame. It is
-absent during REC and does not affect the recorded file. Cause not identified.
+After any mode change the LCD shows, for about `0.5 s`, the same unfilled-tail
+artifact that used to be baked into the recorded file, then converges to the
+full `3:2` frame. It is absent during REC and in the recorded file.
+
+Measured from a photo of the panel (`IMG_2006.HEIC`, `23.98p` STBY): the strip
+sits at roughly `85%` of the displayed frame height, which is the same relative
+position as rows `2166..2219` of `2560` (`84.6%..86.7%`), and in that frame it
+covers only the left half — matching the `C1380` signature (`C1381` had it full
+width). So it is the same artifact, not a different one.
+
+Why no table patch removes it: the file version was permanent because the writer
+was configured for `2160`, and `fx30_24p_4k_v1` corrected that. The LCD version
+self-heals, and it shows up in `29.97p` as well as `23.98p`, so the steady-state
+configuration is already right — the surface simply has not been written below
+the old boundary yet when the first frames are displayed. Removing it means
+patching the CP display-fill path (blank the surface before presenting the first
+frame), which is reverse engineering of CP code with a black-screen risk, for a
+half-second cosmetic glitch. Not attempted.
 
 ### 5.3 Verified in earlier sessions (re-check if the CP helper changes)
 
