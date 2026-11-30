@@ -121,6 +121,7 @@ sudo .venv/bin/python -I -B scripts/wbi.py restore logs/wbi_hdr_<...>.bin --allo
 - After `clear`: power off, **remove the battery for ≥30 s**, then boot. A warm restart may still use the old snapshot.
 - **Risk:** with the WBI cleared, the next boot takes the `/usr/lib/appFw.so` layout from NAND. If that file is modified or corrupt, the camera may not boot. Have a recovery path (USB/official) first.
 - The tool is **not** a firmware updater and does not touch firmware partitions; the only byte range is `nflasha5[0..511]`.
+- **Connect the camera directly to the Mac, no hub.** Switching to service mode performs a USB device reset; behind chained hubs the first command can time out and the camera drops off the bus. If that happens, replug the cable or power-cycle the camera — nothing was written.
 - Test on your own camera first; do not run `clear` on someone else's body without a backup and a recovery plan.
 - **Test status:** `hdr` and `hdr --persist` verified on a stock FX30 on 2026-11-30 (`WBI2`, `sections=1409`, `sector=512`, bytes 88–511 zero, dump SHA-256 in `CONTEXT_FOR_AGENT.md` §5.4). `restore --from-camera` verified on the same body: `write=512`, `fsync=0`, `match=1`. `clear` has not run on hardware yet.
 
