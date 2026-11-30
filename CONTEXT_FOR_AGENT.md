@@ -48,9 +48,10 @@ Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's
 | `bins/fx30_read_probe_v2.so` | CP read-only probe (`--probe` in Movie mode, dumps `1024 B` active imager/P2S/outsz/LCD state) | 5,832 B | `43c0ec9d8b976b70863859d8c7f4ede0f6324cdd536b66904cad35603d4f1cb7` |
 
 - `run_fx30_opengate.py` / `RUN_FX30_OPENGATE.command` — single-session USB injector & interactive macOS launcher.
-- `sources/` — exact `.c` sources for all 3 CP helpers (`fx30_cp_30p_v7.c`, `fx30_dmmwb_safe_v2.c`, `fx30_read_probe_v2.c`).
-- `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`, `build_fx30_24p_4k_v1.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`. The AP helpers are pure byte-splices of a prebuilt `libJit` base and only need the live `av-cam.bin` probe (`FX30_PROBE=<path>` to override the default search).
-- `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `compare_probes.py` (compares AVWN tables across two probe dumps), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam) and `fix_mp4_2560.py`.
+- WBI tool binaries (separate from the 7 Open Gate helpers): `bins/fx30_wbi_hdr_v1.so` (read-only header dump), `bins/fx30_wbi_clear_v1.so` (persistent backup + clear), `bins/fx30_wbi_restore_v1.so` (restore); SHAs in `bins/WBI_SHA256SUMS.txt`.
+- `sources/` — exact `.c` sources for all 3 CP helpers (`fx30_cp_30p_v7.c`, `fx30_dmmwb_safe_v2.c`, `fx30_read_probe_v2.c`) plus `fx30_wbi_v1.c` (freestanding WBI header tool).
+- `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`, `build_fx30_24p_4k_v1.py`, `build_wbi_v1.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`. The AP helpers are pure byte-splices of a prebuilt `libJit` base and only need the live `av-cam.bin` probe (`FX30_PROBE=<path>` to override the default search).
+- `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `compare_probes.py` (compares AVWN tables across two probe dumps), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam), `fix_mp4_2560.py` and `wbi.py` (WBI header read/backup/clear/restore; see §5.4).
 - `kit/` & `.venv/` — PMCA-RE USB service transport and isolated Python virtualenv with `pyusb`.
 
 ---
@@ -231,6 +232,70 @@ VDF rects), and a table fix there becomes plausible.
 - STBY bottom artifact in `XAVC S-I 4K 23.98p`: eliminated with
   `fx30_dmmwb_safe_v2.so`.
 
+### 5.4 WBI header tool (separate from Open Gate)
+
+`scripts/wbi.py` reads/backs up/clears/restores **only** `/dev/nflasha5[0..511]`.
+It exists because a reverted `appFw.so` can still be shadowed by the WBI
+snapshot; `clear` invalidates the snapshot so the next cold boot reads NAND.
+`hdr` is read-only; `clear`/`restore` require `--yes` plus
+`--allow-flash-staging`.
+
+Provenance:
+- Header layout (88 B: magic at 0, then u64 fields at 8/16/24/32/40/48/56/64/72/80)
+  and clear/restore semantics: `Himpq/FireHydrant` `wbi/native/wbi_{hdr,clear,restore}_block.c`,
+  same Jiritsu/libJit channel (A6700).
+- FX30 partition `nflasha5` = `/wbi`, 314,572,800 B, magic `WBI2`
+  (fx30-senser-map `docs/13-flash-layout.md`, `docs/19`, `docs/37`).
+- Local payload reuses the proven constructor + `-Wl,-soname,libJit.so` +
+  `.init_array` pattern; `builders/build_wbi_v1.py` verifies ELF64/AArch64,
+  `.init_array`, SONAME and no `PT_GNU_RELRO`.
+
+**Measured on a stock FX30, 2026-11-30** (`hdr` only, no writes to nflasha5;
+512 B dump `logs/wbi_hdr_20261130T130100Z_99dd864e.bin`,
+sha256 `99dd864e6176571de4ef81a789e0ff55d0ae878ba9e6936705273c34ba7861ad`):
+
+```
+00000000: 5742 4932 0000 0000 8105 0000 0000 0000  WBI2............
+00000010: 0000 0000 0000 0000 f067 4a00 0400 0000  .........gJ.....
+00000020: 2402 0620 0000 0000 0002 0000 0000 0000  $.. ............
+00000030: 00f0 870c 0000 0000 0000 0000 0000 0000  ................
+00000040: 0000 0000 0000 0000 0f0f 0f0f 0000 0000  ................
+00000050: 00b0 280e 0000 0000                      ..(.....
+```
+
+| Field | FX30 measured | A6700 reference |
+|---|---|---|
+| `magic` | `WBI2` | `WBI2` |
+| `sections` | **1409** (`0x581`) | 1314 |
+| `flag` | 0 | 0 |
+| `resume` | `0x04004a67f0` | — |
+| `dver` | `0x20060224` | — |
+| `sector` | 512 (`0x200`) | 512 |
+| `rdata` | `0x0c87f000` | — |
+| `kstart` / `ksize` | 0 / 0 | — |
+| `kcksum` | `0x0f0f0f0f` | — |
+| `odata` | `0x0e28b000` | — |
+| bytes 88..511 | all zero | all zero |
+
+Conclusions from the measurement:
+- The 88 B layout and `sector_size=512` hold on the FX30, so both `clear`
+  guards (magic, sector) pass on this body.
+- `sections` is per-build, not constant (1409 vs 1314). A header from another
+  body is therefore **not** a valid restore source, even for another FX30.
+- `rdata` + `odata` = 447,783,912 B exceeds the 314,572,800 B partition, so at
+  least one is an offset, not a size. Open question; do not treat the published
+  `r_data_size`/`o_data_size` naming as verified.
+- `kcksum=0x0f0f0f0f` with `kstart=ksize=0` looks like erased-flash fill, i.e.
+  the kernel-section semantics described for the A6700 may be unused here.
+  Inference only.
+
+The only unproven part of the write path is now `pwrite` + `fsync` on
+`/dev/nflasha5` from the libJit constructor. `hdr` proves `open`/`pread` work.
+
+Do not run `clear` on a body whose `appFw.so` state is unknown without a
+recovery plan. A cold boot after clear takes the file layout from NAND; a
+broken file can prevent boot.
+
 ---
 
 ## 6. Quick Commands for Future Agents
@@ -249,4 +314,13 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --opengate-pro --allow-flash-st
 
 # Read-only CP live state probe (FX30 in MOVIE / Mass Storage)
 sudo .venv/bin/python -I -B run_fx30_opengate.py --probe --allow-flash-staging
+
+# WBI offline self-test (safe, no camera)
+.venv/bin/python -I -B scripts/wbi.py self-test
+
+# WBI read-only header dump (stages libJit on nflasha6)
+sudo .venv/bin/python -I -B scripts/wbi.py hdr --allow-flash-staging
+
+# WBI clear: persistent backup + zero the first 512 B of nflasha5 (requires --yes)
+sudo .venv/bin/python -I -B scripts/wbi.py clear --allow-flash-staging --yes
 ```

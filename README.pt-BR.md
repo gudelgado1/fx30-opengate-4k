@@ -98,6 +98,30 @@ Entender o warmboot da Sony (`warm.mode=2`) é essencial em set:
   - **Regra prática:** se aparecer uma faixa magenta na base do standby, o estado do CP está desatualizado — rode `--opengate-pro` novamente e não grave nesse estado.
   - **Para voltar 100% para stock (`16:9`):** Desligue a câmera e **remova a bateria por ~10 segundos** para zerar tanto o AP quanto o CP.
 
+### Limpar o snapshot WBI (ferramenta separada, avançado)
+
+O `--opengate-pro` aplica o patch em RAM e **não altera firmware**. Se outra pessoa gravou um `appFw.so` modificado e depois reverteu o arquivo, o boot ainda pode restaurar o snapshot antigo de `/dev/nflasha5` (WBI) e o revert **parecer** que não funcionou. O `scripts/wbi.py` lê, faz backup, limpa e restaura **somente os primeiros 512 B** desse header.
+
+```zsh
+# 1) Somente leitura: mostra magic/sections/sector e salva o header no host
+sudo .venv/bin/python -I -B scripts/wbi.py hdr --allow-flash-staging
+
+# 2) Limpa (faz backup persistente antes; exige --yes)
+sudo .venv/bin/python -I -B scripts/wbi.py clear --allow-flash-staging --yes
+
+# 3) Desfaz antes do cold boot, se necessário
+sudo .venv/bin/python -I -B scripts/wbi.py restore logs/wbi_hdr_<...>.bin --allow-flash-staging --yes
+```
+
+- O backup fica no host (`logs/wbi_hdr_*.bin`) **e** na câmera (`/tmp/jiritsu/wbihdr_backup.bin`). Não apague nenhum dos dois até a câmera subir normalmente.
+- Depois do `clear`: desligue, **tire a bateria por ≥30 s** e só então ligue. Um restart quente pode continuar usando o snapshot antigo.
+- **Risco:** com o WBI limpo, o próximo boot lê o layout de `/usr/lib/appFw.so` do NAND. Se esse arquivo estiver modificado/corrompido, a câmera pode não iniciar. Tenha o caminho de recuperação (USB/oficial) antes.
+- A ferramenta **não** é atualizador de firmware e não toca em partições de firmware; o único intervalo de bytes é `nflasha5[0..511]`.
+- Teste primeiro na sua câmera; não rode `clear` na câmera de outra pessoa sem backup e sem plano de recuperação.
+- **Estado do teste:** `hdr` validado em FX30 stock em 2026-11-30 (`WBI2`, `sections=1409`, `sector=512`, bytes 88–511 zero, SHA-256 do dump em `CONTEXT_FOR_AGENT.md` §5.4). `clear` e `restore` ainda não foram executados em hardware.
+
+Módulos: `bins/fx30_wbi_{hdr,clear,restore}_v1.so`; fonte em `sources/fx30_wbi_v1.c`; build com `python3 builders/build_wbi_v1.py`.
+
 ---
 
 ## Diagnóstico e QA de Clipes

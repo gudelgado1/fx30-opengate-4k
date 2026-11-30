@@ -98,6 +98,30 @@ Understanding Sony's warmboot behavior (`warm.mode=2`) is essential on set:
   - **Rule of thumb:** a magenta strip at the bottom of standby means the CP state is stale. Re-run `--opengate-pro`; do not record in that state.
   - **To return 100% to stock (`16:9`):** Turn the camera OFF and **remove the battery for ~10 seconds** to clear both AP WBI and CP RAM.
 
+### Clearing the WBI snapshot (separate tool, advanced)
+
+`--opengate-pro` applies the patch in RAM and **does not modify firmware**. If someone wrote a modified `appFw.so` and later reverted the file, the boot may still restore the old `/dev/nflasha5` (WBI) snapshot, making the revert **look** like it failed. `scripts/wbi.py` reads, backs up, clears and restores **only the first 512 B** of that header.
+
+```zsh
+# 1) Read-only: show magic/sections/sector and save the header on the host
+sudo .venv/bin/python -I -B scripts/wbi.py hdr --allow-flash-staging
+
+# 2) Clear (persistent backup first; requires --yes)
+sudo .venv/bin/python -I -B scripts/wbi.py clear --allow-flash-staging --yes
+
+# 3) Undo before the cold boot, if needed
+sudo .venv/bin/python -I -B scripts/wbi.py restore logs/wbi_hdr_<...>.bin --allow-flash-staging --yes
+```
+
+- The backup lives on the host (`logs/wbi_hdr_*.bin`) **and** on the camera (`/tmp/jiritsu/wbihdr_backup.bin`). Do not delete either until the camera boots normally.
+- After `clear`: power off, **remove the battery for ≥30 s**, then boot. A warm restart may still use the old snapshot.
+- **Risk:** with the WBI cleared, the next boot takes the `/usr/lib/appFw.so` layout from NAND. If that file is modified or corrupt, the camera may not boot. Have a recovery path (USB/official) first.
+- The tool is **not** a firmware updater and does not touch firmware partitions; the only byte range is `nflasha5[0..511]`.
+- Test on your own camera first; do not run `clear` on someone else's body without a backup and a recovery plan.
+- **Test status:** `hdr` verified on a stock FX30 on 2026-11-30 (`WBI2`, `sections=1409`, `sector=512`, bytes 88–511 zero, dump SHA-256 in `CONTEXT_FOR_AGENT.md` §5.4). `clear` and `restore` have not run on hardware yet.
+
+Modules: `bins/fx30_wbi_{hdr,clear,restore}_v1.so`; source in `sources/fx30_wbi_v1.c`; build with `python3 builders/build_wbi_v1.py`.
+
 ---
 
 ## Diagnostics & Clip QA
