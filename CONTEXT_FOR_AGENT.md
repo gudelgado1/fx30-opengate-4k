@@ -335,6 +335,20 @@ AArch64, 79,032,104 B, stock digest, and the camera-side backup identical to the
 fresh header. On this body the `clear` can only drop a warm-boot snapshot; the
 file content the next boot reads is the stock `appFw.so`.
 
+**Clear executed on the stock body, 2026-11-30 13:21 UTC.** The payload backed
+up, verified the backup by re-reading it, wrote 512 zero bytes at offset 0,
+`fsync` returned 0, and the readback was all zero:
+
+```
+backup=ok backup_read=512 backup_verify=1
+write=512 fsync=0 read2=512 zero=1
+RESULT=OK
+```
+
+Host and camera copies of the original header both hash to
+`99dd864e…7861ad` (`logs/wbi_backup_20261130T132139Z_99dd864e.bin`). The
+cold-boot result was not yet known when this was written.
+
 First hardware QA run failed with `appfw_read=0` and the SHA-256 of the empty
 string: `lseek(SEEK_END)` left the file position at EOF and the hash loop used
 `read()`. Fixed to `pread` with explicit offsets; the host now also rejects the
