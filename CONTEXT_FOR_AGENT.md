@@ -304,9 +304,8 @@ RESULT=OK
 The content was bit-identical to what was already there, so the snapshot
 semantics did not change and the bootloader sees the same header. This rules
 out "block device is read-only for this process" and "fsync is rejected" on the
-FX30. It does **not** test the bootloader's reaction to an actually-zeroed
-header; the current evidence for that is fx30-senser-map `docs/19`, where a real
-FX30 cold-booted after clearing the WBI (via sysfs, not a raw write).
+FX30. By itself it does not test the bootloader's reaction to an actually-zeroed
+header; the cold-boot test below does.
 
 **Pre-clear gate (`scripts/wbi.py qa`).** Read-only. One payload run checks:
 `nflasha5` magic and `sector_size`, the `nflasha5` byte size (expects
@@ -315,6 +314,12 @@ SHA-256. The host re-verifies that the camera-side backup equals the freshly
 read header. Verdict is **GO** only when the digest is listed in
 `bins/APPFW_SHA256.txt`, i.e. the exact file the next cold boot would read is a
 recorded stock file. Anything else is NO-GO.
+
+After the cold-boot proof below, the payload also reports `header=cleared` when
+the first 512 B are all zero, and the host treats that as a healthy end state
+(`GO`, "nothing to clear") instead of failing on the missing `WBI2`. A header
+that is neither `WBI2` nor all zero (`header=unknown` or `bad_sector`) is still
+NO-GO, because the tool cannot reason about it.
 
 The digest is computed in the payload by `sources/sha256_freestanding.h`, which
 is verified against `shasum -a 256` on the host (`builders/test_sha256.c`) for
@@ -348,6 +353,29 @@ RESULT=OK
 Host and camera copies of the original header both hash to
 `99dd864e…7861ad` (`logs/wbi_backup_20261130T132139Z_99dd864e.bin`). The
 cold-boot result was not yet known when this was written.
+
+**Cold boot with a zeroed header, proven on the FX30, 2026-11-30.** After the
+clear, the camera was powered off, the USB-C cable disconnected, the battery
+removed for at least 30 s, then booted with the battery. It reached the normal
+shooting screen. A read-only `hdr` on that boot returned:
+
+```
+magic=00000000
+RESULT=NOT_WBI2
+```
+
+and the host decoded every field (`sections`, `flag`, `resume`, `dver`,
+`sector`, `rdata`, `kstart`, `ksize`, `kcksum`, `odata`) as 0, with
+`nonzero_after88=0`. The 512 B hash
+`076a27c79e5ace2a3d47f9dd2e83e4ff6ea8872b3c2218f66c92b89b55f36560` is the
+SHA-256 of 512 zero bytes, i.e. the clear survived the boot and the bootloader
+did not rebuild the snapshot.
+
+What this establishes on hardware: the FX30 bootloader does not require `WBI2`,
+does not reject an erased header, and does not restore the old snapshot at boot
+— it reads the file layout from NAND. The first boot after the clear took
+noticeably longer than usual; a plausible cause is rebuilding/validating the
+layout without the cache, but that is an inference, not a measurement.
 
 First hardware QA run failed with `appfw_read=0` and the SHA-256 of the empty
 string: `lseek(SEEK_END)` left the file position at EOF and the hash loop used

@@ -116,14 +116,14 @@ sudo .venv/bin/python -I -B scripts/wbi.py clear --allow-flash-staging --yes
 sudo .venv/bin/python -I -B scripts/wbi.py restore logs/wbi_hdr_<...>.bin --allow-flash-staging --yes
 ```
 
-- `qa` is the gate: it returns **GO** only when the measured `/usr/lib/appFw.so` SHA-256 is listed in `bins/APPFW_SHA256.txt` **and** the camera-side backup matches the current header. Record a body in that file only after confirming it never had `appFw.so` modified.
+- `qa` is the gate: it returns **GO** only when the measured `/usr/lib/appFw.so` SHA-256 is listed in `bins/APPFW_SHA256.txt` **and** the camera-side backup matches the current header. Record a body in that file only after confirming it never had `appFw.so` modified. On an already-cleared body it also returns **GO**, with "nothing to clear".
 - The backup lives on the host (`logs/wbi_hdr_*.bin`) **and** on the camera (`/tmp/jiritsu/wbihdr_backup.bin`). Do not delete either until the camera boots normally.
 - After `clear`: power off, **remove the battery for ≥30 s**, then boot. A warm restart may still use the old snapshot.
 - **Risk:** with the WBI cleared, the next boot takes the `/usr/lib/appFw.so` layout from NAND. If that file is modified or corrupt, the camera may not boot. Have a recovery path (USB/official) first.
 - The tool is **not** a firmware updater and does not touch firmware partitions; the only byte range is `nflasha5[0..511]`.
 - **Connect the camera directly to the Mac, no hub.** Switching to service mode performs a USB device reset; behind chained hubs the first command can time out and the camera drops off the bus. If that happens, replug the cable or power-cycle the camera — nothing was written.
 - Test on your own camera first; do not run `clear` on someone else's body without a backup and a recovery plan.
-- **Test status:** `hdr` and `hdr --persist` verified on a stock FX30 on 2026-11-30 (`WBI2`, `sections=1409`, `sector=512`, bytes 88–511 zero, dump SHA-256 in `CONTEXT_FOR_AGENT.md` §5.4). `restore --from-camera` verified on the same body: `write=512`, `fsync=0`, `match=1`. `clear` has not run on hardware yet.
+- **Test status:** `hdr` and `hdr --persist` verified on a stock FX30 on 2026-11-30 (`WBI2`, `sections=1409`, `sector=512`, bytes 88–511 zero, dump SHA-256 in `CONTEXT_FOR_AGENT.md` §5.4). `restore --from-camera` verified on the same body: `write=512`, `fsync=0`, `match=1`. `qa` returned GO (11/11). `clear` ran on the same body (`zero=1`, `fsync=0`) and the cold boot — battery out for at least 30 s — reached the normal shooting screen with the header still entirely zero, so the bootloader read NAND and did not rebuild the snapshot. The first boot took longer than usual.
 
 Modules: `bins/fx30_wbi_{hdr,clear,restore}_v1.so`; source in `sources/fx30_wbi_v1.c`; build with `python3 builders/build_wbi_v1.py`.
 
