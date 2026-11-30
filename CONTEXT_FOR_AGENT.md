@@ -619,6 +619,52 @@ What this establishes:
 `/lens` is a separate one-file tree (262,592 B) and was not copied; the same
 command with `--root /lens` does it.
 
+### 5.7 Comparing two dumps (`dump_diff`, host-only)
+
+`python3 -B scripts/dump_diff.py A B` accepts a dump directory or the zip that
+the `FX30-CP-Dump` bundle produces. Both dumps are verified before anything is
+compared: the zip sidecar SHA-256, every `SHA256SUMS.txt` entry, and the
+`stream_sha` recomputed from the `F` offsets. It then lists every file as
+`same` / `DIFF` / `only A` / `only B`. A corrupt or truncated manifest is a hard
+error (exit 2), never a difference. `--self-test` builds synthetic dumps in a
+temp dir and exercises the parser, the MIS decoder and the zip sidecar check
+without a camera.
+
+When `nor_ldr.img` differs, it decodes the DGU6 MIS block at `0x40000`: the
+two `%MIS for DGU6 #Prameter version:600019` headers (at `+0x103` and
+`+0xb03`), the 23 64-byte rows (two u16 fields at `+0x23` and `+0x3c`, each
+followed by the `0x1900` tag), the float at `+0x798` and the 8-byte digest at
+`+0x7f8`. `--mis A` does the same for one dump and compares the live region
+against the shipped `MIS.bin`; `--all-rows` includes the empty `0xffff`
+separators. `--dump --reference A` runs `cpdump` first (root + camera) and then
+compares.
+
+**Measured 2026-12-01** (stock body `logs/cp_20261130T224835Z` vs the other
+body's `cp_dump_20261130-204245.zip`):
+
+```
+same=11  different=1  missing=0
+nor_ldr.img  417792 B; 133 B differ (0.032%); 1 page; 34 runs
+  page @0x40000: 133 B differ (bank1 133, 0xa00..0xfff 0)
+  live vs MIS.bin: A 1129 B / B 1129 B in 119296 B
+                   (1129/1129 over 0xff, 0/0 other); same fill offsets: True
+  fill values differing between bodies: 133 B
+  rows: 4 groups of 3 identical records (f0/f1 deltas -4867..+4612)
+  float @0x40798: 2.549232 -> 2.474968
+  digest @0x407f8: 59205ac820160cd1 -> d9428500911310d0
+```
+
+The 11 identical files include `cpapp-b.bin` (17,220,776 B), `cpImg.dat` and
+`MIS.bin`; the 133 B are per-body DGU6 parameters, not a code or firmware
+version change. Both streams verify (`9a3f215c…` and `5e4c185e…`), and the only
+manifest line that differs is the `nor_ldr.img` digest.
+
+`MIS.bin` is 119,296 B and matches the live region at `0x40000` byte for byte
+except at 1,129 offsets where the shipped file is `0xff` and both cameras have
+data — the same offsets in both. Only 133 of those values differ between the
+two bodies. So `MIS.bin` behaves as the shipped fill template and the live page
+is that template plus per-body values, not a different firmware build.
+
 ---
 
 ## 6. Quick Commands for Future Agents
@@ -661,6 +707,12 @@ sudo .venv/bin/python -I -B scripts/wbi.py fp --allow-flash-staging
 sudo .venv/bin/python -I -B scripts/wbi.py cpdump --allow-flash-staging
 sudo .venv/bin/python -I -B scripts/wbi.py cpdump --root /lens --part-size 65536 \
     --fp logs/fp_20261130T223124Z_278b9893.txt --allow-flash-staging
+
+# Compare two dumps on the host (directory or zip; verifies both streams)
+python3 -B scripts/dump_diff.py logs/cp_A logs/cp_B
+
+# Dump first, then compare with a reference (root + camera)
+sudo .venv/bin/python -B scripts/dump_diff.py --dump --reference logs/cp_A
 
 # Offline end-to-end test of the copy payload (compiles it for the host)
 python3 builders/test_cp_copy_sim.py

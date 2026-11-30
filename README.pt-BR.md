@@ -145,7 +145,20 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 
 # Comparar tabelas AVWN entre dois dumps de probe (confirma persistência 30/30 23.98p e 14/14 29.97p)
 .venv/bin/python -I -B scripts/compare_probes.py <probe_base.bin> <probe_live.bin>
+
+# Comparar dois dumps de /cp no host (pasta ou zip; valida stream e SHA256SUMS antes)
+.venv/bin/python -I -B scripts/dump_diff.py logs/cp_A logs/cp_B
+
+# Inspecionar o bloco MIS do DGU6 em nor_ldr.img (@0x40000) e comparar com o MIS.bin
+.venv/bin/python -I -B scripts/dump_diff.py --mis logs/cp_A
 ```
+
+Dois corpos FX30 com o mesmo firmware diferem em `/cp` só no `nor_ldr.img`
+(133 B de 417.792, parâmetros DGU6 por corpo); `cpapp-b.bin`, `cpImg.dat` e
+`MIS.bin` são idênticos. O `MIS.bin` (119.296 B) bate com a região viva em todos
+os offsets, exceto 1.129 bytes onde o arquivo de fábrica é `0xff` — os dois
+corpos preenchem os mesmos offsets e só 133 valores mudam. O `dump_diff`
+decodifica as 23 linhas MIS e o float em `+0x798`. `--self-test` roda sem câmera.
 
 ---
 
@@ -158,7 +171,7 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 ├── bins/                         # 7 helpers ELF AArch64 validados + SHA256SUMS.txt
 ├── sources/                      # Código C exato dos 3 helpers CP (v7, dmmwb, probe)
 ├── builders/                     # Scripts Python reprodutíveis de build (clang + zig)
-├── scripts/                      # Gate de composição AP (verify_ap_composition.py), diff de probes (compare_probes.py), QA de clipes (qa_verify_clip.py) e utilitário MP4
+├── scripts/                      # Gate AP, diff de probe/dumps, QA de clipes, MP4, WBI/cpdump
 ├── kit/                          # Transporte USB com guarda + Sony-PMCA-RE pinado
 ├── CONTEXT_FOR_AGENT.md          # Mapa completo de engenharia reversa e handoff técnico
 ├── AGENTS.md                     # Regras rígidas de segurança para agentes de IA

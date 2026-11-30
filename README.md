@@ -144,6 +144,18 @@ sudo .venv/bin/python -I -B scripts/wbi.py cpdump --allow-flash-staging
 
 # Same, and check every copied file against a measured fingerprint
 sudo .venv/bin/python -I -B scripts/wbi.py cpdump --fp logs/fp_<...>.txt --allow-flash-staging
+
+# Compare two dumps on the host (directory or zip; verifies both streams)
+python3 -B scripts/dump_diff.py logs/cp_A logs/cp_B
+
+# One dump: the live DGU6 MIS block against the shipped MIS.bin
+python3 -B scripts/dump_diff.py --mis logs/cp_A
+
+# Dump first, then compare with a reference (root + camera connected)
+sudo .venv/bin/python -B scripts/dump_diff.py --dump --reference logs/cp_A
+
+# Offline self-test: synthetic dumps, no camera and no root
+python3 -B scripts/dump_diff.py --self-test
 ```
 
 - Two CP pages are excluded from the page hash and declared in the manifest (`skip 020d9000 reason=runtime_dynamic`, `skip 0155d000 reason=isp_registers`), because live state moves them. 13 pages are hashed.
@@ -153,6 +165,7 @@ sudo .venv/bin/python -I -B scripts/wbi.py cpdump --fp logs/fp_<...>.txt --allow
 - The copy is read-only on the camera: the tree is opened `O_RDONLY` and the parts live in `tmpfs`. The only flash write is the usual `libJit.so` staging on `nflasha6`, which `--allow-flash-staging` authorises.
 - Measured `/cp`: 12 files, 19,891,556 B, largest `cpapp-b.bin` 17,220,776 B. `/lens`: 1 file, 262,592 B.
 - Two back-to-back `fp` runs on the same body give the same tree digest (`d644ffe3…5022`), so the fingerprint is reproducible, not a one-shot snapshot.
+- **Cross-body comparison (2026-12-01):** a second FX30's `/cp` (zip from the `FX30-CP-Dump` bundle) and the stock body are identical in 11 of 12 files. Only `nor_ldr.img` differs: 133 B in 417,792 (0.032%), all in the DGU6 `MIS_HEAD` region at `0x40000` (`%MIS for DGU6 #Prameter version:600019`). `cpapp-b.bin`, `cpImg.dat`, `MIS.bin` and the other files are byte-identical, so the difference is per-body live DGU6 parameters, not a code or firmware-version change. `MIS.bin` (119,296 B) matches the live region at every offset except 1,129 bytes where the shipped file is `0xff`; both bodies fill the same offsets and only 133 values differ. `dump_diff.py` reproduces this and decodes the 23 MIS rows.
 
 To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist` for the WBI tool, or `python3 builders/build_dist.py --flavor cpdump --out dist` for a one-action `/cp` dump. The launchers and text files live in `builders/dist_files/`; the WBI menu logs to `app/logs/relatorio_<ts>.txt`, the CP dump logs to `app/logs/cpdump_<ts>.txt` and leaves a `cp_dump_<ts>.zip` next to the launcher, and the builder writes a `.sha256` next to the zip.
 
@@ -185,7 +198,7 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 ├── bins/                         # 7 hardware-verified AArch64 ELF helpers + SHA256SUMS.txt
 ├── sources/                      # Exact C sources for the 3 CP helpers (v7, dmmwb, probe)
 ├── builders/                     # Reproducible Python generators/compilers (clang + zig)
-├── scripts/                      # AP composition gate (verify_ap_composition.py), probe diff (compare_probes.py), clip QA (qa_verify_clip.py) & MP4 helper
+├── scripts/                      # AP gate, probe/dump diff, clip QA & MP4 helper, WBI/cpdump
 ├── kit/                          # Guarded USB service transport + pinned Sony-PMCA-RE
 ├── CONTEXT_FOR_AGENT.md          # Complete RE address map, patch details & agent handoff
 ├── AGENTS.md                     # Hard safety constraints for AI agents
