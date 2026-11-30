@@ -377,6 +377,12 @@ does not reject an erased header, and does not restore the old snapshot at boot
 noticeably longer than usual; a plausible cause is rebuilding/validating the
 layout without the cache, but that is an inference, not a measurement.
 
+**`qa` on the cleared body, same day.** With `header=cleared`, `persist=skipped`
+and the header still all zero, the gate returned GO with "nothing to clear";
+`/usr/lib/appFw.so` was still 79,032,104 B with the stock digest
+`72d9136f…b24883`, and the 512 B dump hashed to `076a27c7…f36560` again. So
+`qa` is now exercised on hardware in both header states.
+
 First hardware QA run failed with `appfw_read=0` and the SHA-256 of the empty
 string: `lseek(SEEK_END)` left the file position at EOF and the hash loop used
 `read()`. Fixed to `pread` with explicit offsets; the host now also rejects the
