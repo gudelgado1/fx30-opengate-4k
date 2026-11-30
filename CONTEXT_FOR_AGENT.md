@@ -289,8 +289,31 @@ Conclusions from the measurement:
   the kernel-section semantics described for the A6700 may be unused here.
   Inference only.
 
-The only unproven part of the write path is now `pwrite` + `fsync` on
-`/dev/nflasha5` from the libJit constructor. `hdr` proves `open`/`pread` work.
+**Write path proven on the same body, 2026-11-30.** `restore --from-camera`
+wrote the identical 512 B back to `nflasha5[0..511]` and verified it:
+
+```
+backup_read=512 magic=57424932
+write=512
+fsync=0
+read2=512
+match=1 diff=0
+RESULT=OK
+```
+
+The content was bit-identical to what was already there, so the snapshot
+semantics did not change and the bootloader sees the same header. This rules
+out "block device is read-only for this process" and "fsync is rejected" on the
+FX30. It does **not** test the bootloader's reaction to an actually-zeroed
+header; the current evidence for that is fx30-senser-map `docs/19`, where a real
+FX30 cold-booted after clearing the WBI (via sysfs, not a raw write).
+
+Two host-side bugs surfaced in this run and are fixed:
+- `parse_kv` split on the first `=` only, so `match=1 diff=0` became
+  `match="1 diff=0"` and a successful restore was reported as failed. There is
+  now a regression assert using the exact hardware output.
+- `restore` used to upload the header through `SET_FILE2`; that path is no
+  longer used by default (`hdr --persist` + `restore --from-camera`).
 
 Do not run `clear` on a body whose `appFw.so` state is unknown without a
 recovery plan. A cold boot after clear takes the file layout from NAND; a
