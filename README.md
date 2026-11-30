@@ -127,6 +127,30 @@ sudo .venv/bin/python -I -B scripts/wbi.py restore logs/wbi_hdr_<...>.bin --allo
 
 Modules: `bins/fx30_wbi_{hdr,hdrp,qa,clear,restore}_v1.so`; source in `sources/fx30_wbi_v1.c`; build with `python3 builders/build_wbi_v1.py`.
 
+### Body fingerprint and read-only copies
+
+`fp` builds a small identity manifest of a body instead of dumping 22 MB: `appFw.so` + the static CP pages the patch already proved + every file under `/cp` and `/lens`. `fp-diff` compares two saved manifests on the host. `cpdump` copies a whole vfat tree (`/cp` by default) to the Mac in parts staged on `/tmp_wbshd` (tmpfs) — read-only on the camera.
+
+```zsh
+# Fingerprint the body (read-only; ~30 s)
+sudo .venv/bin/python -I -B scripts/wbi.py fp --allow-flash-staging
+
+# Compare two fingerprints on the host, no camera needed
+.venv/bin/python -I -B scripts/wbi.py fp-diff logs/fp_A.txt logs/fp_B.txt
+
+# Copy /cp to logs/cp_<ts>/ (read-only; measures the GET_FILE2 ceiling first)
+sudo .venv/bin/python -I -B scripts/wbi.py cpdump --allow-flash-staging
+
+# Same, and check every copied file against a measured fingerprint
+sudo .venv/bin/python -I -B scripts/wbi.py cpdump --fp logs/fp_<...>.txt --allow-flash-staging
+```
+
+- Two CP pages are excluded from the page hash and declared in the manifest (`skip 020d9000 reason=runtime_dynamic`, `skip 0155d000 reason=isp_registers`), because live state moves them. 13 pages are hashed.
+- Raw `/dev/nflasha8` / `/dev/nflasha18` digests are informational: they include vfat free space and timestamps, so two healthy bodies differ there.
+- `cpdump` probes with a known byte pattern (64 KiB → 256 KiB → 1 MiB → 4 MiB) and copies with the largest part size that came back intact, so an unmeasured `GET_FILE2` limit costs one probe instead of a corrupt copy. `MANIFEST.txt`, `SHA256SUMS.txt` and a per-file part-offset manifest are written next to the files.
+- The copy is read-only on the camera: the tree is opened `O_RDONLY` and the parts live in `tmpfs`. The only flash write is the usual `libJit.so` staging on `nflasha6`, which `--allow-flash-staging` authorises.
+- Measured `/cp`: 12 files, 19,891,556 B, largest `cpapp-b.bin` 17,220,776 B. `/lens`: 1 file, 262,592 B.
+
 To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist`.
 
 ---

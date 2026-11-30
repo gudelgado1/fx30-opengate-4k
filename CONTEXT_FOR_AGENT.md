@@ -409,6 +409,162 @@ refuses to continue on NO-GO. Both interpreters run `self-test` and
 `--verify-offline` before the zip is written. The zip is not committed
 (`dist/` is ignored).
 
+### 5.5 Body fingerprint (`scripts/wbi.py fp`, read-only)
+
+`fp` answers "is this body the same as the one I measured before?" without a
+22 MB file dump: one payload run hashes the identity pieces and writes two small
+text manifests, which the host stores under `logs/fp_<ts>_<digest8>.txt`.
+
+Identity (part of the tree digest):
+- `/usr/lib/appFw.so` size + SHA-256.
+- The static CP pages already proven by the Open Gate patch
+  (`sources/fx30_cp_30p_v7.c`, 561 patch entries → 14 candidate pages), read
+  with `dmm_alloc` + `sen_dma_transfer`.
+- Every file under `/cp` and `/lens`, size + SHA-256.
+
+Not part of the tree digest (informational):
+- Raw `/dev/nflasha8` and `/dev/nflasha18` SHA-256. They cover vfat free space
+  and timestamps, which differ between two healthy bodies.
+- `/proc/mounts` and a directory probe, dumped for context.
+
+Two pages are excluded from the whole-page hash because their contents move on a
+live camera, and the manifest declares each exclusion explicitly instead of
+silently dropping it:
+
+```
+skip 020d9000 reason=runtime_dynamic
+skip 0155d000 reason=isp_registers
+```
+
+`0x0155d000` was found the hard way: two runs on the same untouched body gave 13
+identical pages out of 14, with only `0x0155d000` different. That address is the
+ISP output-register window the patch writes (`0x0155d43c`/`0x0155d444`,
+`0x08700f00 → 0x0a000f00`), so live register state leaks into a "static" page.
+It is now excluded and the payload hashes 13 pages with 2 skips
+(build prints `pages=13 entries=561`).
+
+Measured on the stock FX30, 2026-11-30 (`logs/fp_20261130T223124Z_278b9893.txt`,
+produced before the `0x0155d000` reclassification, so it lists 14 `p` lines):
+
+```
+appfw_size=79032104
+appfw_sha=72d9136ff0ace1a10220f3da354fb61b1b8aa61236b62f5a42d5cbe4afb24883
+cp_pages=14/14
+skip 020d9000 reason=runtime_dynamic
+raw /dev/nflasha8  67108864 e21da461e457ff4938069a13af0a4f3cd47799970d9802e0f6366eb223f9d117
+raw /dev/nflasha18 20971520 3ca73a0b5ece32b2dbabbc3e96900064996a655589d6b468f6a83cd7f2d33859
+dir_end /cp files=12 bytes=19891556
+dir_end /lens files=1 bytes=262592
+```
+
+| Path | Bytes | SHA-256 |
+|---|---|---|
+| `/cp/cpapp-b.bin` | 17,220,776 | `2877ba56332e9157bfea7610b2ac8561e6edfbea9c26ff8bafa0531f8fe3a247` |
+| `/cp/cpImg.dat` | 1,772,736 | `76af47a5f97470c396c9d0edc576e2bd31b808e8242d742f7722c6f9e90d91c9` |
+| `/cp/nor_ldr.img` | 417,792 | `6bf9477993bf0d400e893e459b39c4de53d80a83b15fbdff43af8fa6ecb6c00d` |
+| `/cp/OldAmtCL.bin` | 161,766 | `40d17dbba34f0a31d281db4b487ece12b9d518838faa26afca5f7fdb83d3062e` |
+| `/cp/MIS.bin` | 119,296 | `4cd3e9bc3a0a4aec4793bff77e7ca4dccdba8637212cd632cdc5ecbe550daf98` |
+| `/cp/DmmCfg.bin` | 43,904 | `7f89a964a49ce58eafea7059b2e70bf5864987fa58f526a7849db47789d2d9dc` |
+| `/cp/mini_ldr.bin` | 40,752 | `3e774b77605b2ca392e30b5b2d103700426f8e72df54bece2162e629cc8dd05c` |
+| `/cp/loader_spi.bin` | 39,184 | `314d372d0d2b9883c3b9dc04b40389edb3100e6d5ef529633cc427c3d0cab72e` |
+| `/cp/SysSound.bin` | 33,920 | `10e6e39db9807828f6dfcc0dd879e9250a6626b4b1efd5f5e23621b6652b2b72` |
+| `/cp/DGU.bin` | 24,336 | `39eeb6d572a060149194463507800ed66b866a20dceb8ed49b01a04eb6fb2ba7` |
+| `/cp/pcie_phy_fw.bin` | 16,384 | `963669fdc92d57141fa41095ecd7c5a1b972162d2e699a702ebfc8b6c1ef64dc` |
+| `/cp/tomco.txt` | 710 | `42f1785422bce152dbb21c4e82f42dd4b053a1729c7694e54b7cc9f118592722` |
+| `/lens/lensfile.bin` | 262,592 | `49a08398bd47b917bc54497f247ef19fcb77df593610aea15e4ae0c466e24824` |
+
+The largest file is 17.2 MB and the whole `/cp` tree is 19.9 MB, which is why
+the copy tool below cannot read a file per `GET_FILE2` call.
+
+`fp-diff` compares only the pages both manifests captured and reports the rest
+as a coverage note, so a manifest from an older payload never turns into a fake
+difference. Panel: identical → rc 0, one altered digest → rc 1, raw-only
+changes → printed as informational, rc 0.
+
+`/cp` has no `cpapp-a.bin` on this body; the A6700 reference and the synthetic
+test fixture both mention one, but the FX30 lists 12 files and `cpapp-b.bin` is
+the only `cpapp`.
+
+### 5.6 Copying a NAND vfat tree to the host (`cpdump`, read-only)
+
+`sudo .venv/bin/python -I -B scripts/wbi.py cpdump --allow-flash-staging`
+copies `/cp` to `logs/cp_<ts>/` without writing to NAND. The source tree is
+opened read-only and streamed into parts on `/tmp_wbshd` (tmpfs), so the only
+flash write is the usual `libJit.so` staging on `nflasha6`.
+
+Two measurements made the design:
+
+- `GET_FILE2` returns a whole file per call and destroys the path afterwards, so
+  a 19.9 MB tree needs several calls; but nobody has measured how large a file
+  that call can return. The largest file read so far is ~13 KB.
+- `O_DIRECTORY` (0x10000) is rejected by this kernel (`EINVAL 22`), so `/cp` is
+  opened without the flag (`probe /cp o_directory=-22 plain=126 getdents=448`).
+
+So the copy is two-phase. `mode=probe` writes `cp_probe.bin` of a requested size
+with a known byte pattern; the host reads it back and compares byte for byte,
+then repeats at 64 KiB → 256 KiB → 1 MiB → 4 MiB and keeps the largest size that
+came back intact. `mode=copy` then splits the tree into parts of exactly that
+size. A wrong guess therefore costs one probe, never a mangled copy.
+
+Request, written by the host to `/tmp/jiritsu/cp_req.txt`:
+
+```
+mode=probe|copy
+probe=<bytes>     probe size, clamped to 4096..16777216
+part=<bytes>      part size, clamped to 4096..16777216
+root=<path>       tree to copy, default /cp
+```
+
+Output, read back through the same file service:
+
+```
+/tmp_wbshd/cp_probe.bin    probe pattern
+/tmp_wbshd/cp_part_<i>     the tree as one byte stream, split in order
+/tmp_wbshd/cp_bundle.txt   part size/count, stream digest, per-file digest
+/tmp_wbshd/cp_done         "D\n" once the manifest (or probe) is closed
+```
+
+Manifest:
+
+```
+FX30CPB1
+root=/cp
+part_size=1048576
+parts=19
+F /cp/DGU.bin 24336 <sha256> 0
+...
+F /cp/nor_ldr.img 417792 <sha256> 19401236
+files=12
+total=19891556
+stream_sha=<sha256 of the concatenated files, in walk order>
+RESULT=OK
+end=1
+```
+
+The host slices the stream with the `F` offsets, checks every per-file digest,
+recomputes `stream_sha`, and writes `MANIFEST.txt` + `SHA256SUMS.txt` next to the
+files. `--fp logs/fp_....txt` cross-checks the copy against a measured
+fingerprint, which is the way to prove the copy is byte-identical to the body.
+
+Payload-side failure paths are explicit rather than silent: a tmpfs write error,
+an unreadable file or hitting the 8192-part ceiling each produce an `e` line and
+`RESULT=PARTIAL`, and the host refuses to save anything in that case. Stale parts
+from an aborted run are purged at startup by scanning `/tmp_wbshd` once, so a
+retry never re-reads a previous run's bytes.
+
+Offline verification (no camera):
+- `builders/test_cp_copy_sim.py` compiles `sources/fx30_cp_copy_v1.c` for the
+  host with a POSIX syscall shim (`builders/sim/cp_copy_sim.h`) and runs the real
+  payload logic against a fake tree: part rollover at 4 KiB/8 KiB/64 KiB, files
+  that straddle part boundaries, an empty file, a file of exactly one part,
+  nested directories, missing root, defaults with no request file, probe
+  pattern/size clamping, and the stale-part purge.
+- `scripts/wbi.py self-test` parses the manifest and slices the stream with the
+  same functions the live command uses.
+
+Status: the payload and the host command are built and offline-tested; the live
+run on the FX30 is the next step and nothing has been written to NAND by it.
+
 ---
 
 ## 6. Quick Commands for Future Agents
@@ -442,4 +598,16 @@ sudo .venv/bin/python -I -B scripts/wbi.py hdr --allow-flash-staging
 
 # WBI clear: persistent backup + zero the first 512 B of nflasha5 (requires --yes)
 sudo .venv/bin/python -I -B scripts/wbi.py clear --allow-flash-staging --yes
+
+# Read-only body fingerprint (appFw + static CP pages + /cp and /lens digests)
+sudo .venv/bin/python -I -B scripts/wbi.py fp --allow-flash-staging
+.venv/bin/python -I -B scripts/wbi.py fp-diff logs/fp_A.txt logs/fp_B.txt
+
+# Read-only copy of a NAND vfat tree to the host (probe first, then parts on tmpfs)
+sudo .venv/bin/python -I -B scripts/wbi.py cpdump --allow-flash-staging
+sudo .venv/bin/python -I -B scripts/wbi.py cpdump --root /lens --part-size 65536 \
+    --fp logs/fp_20261130T223124Z_278b9893.txt --allow-flash-staging
+
+# Offline end-to-end test of the copy payload (compiles it for the host)
+python3 builders/test_cp_copy_sim.py
 ```
