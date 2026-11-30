@@ -481,6 +481,20 @@ as a coverage note, so a manifest from an older payload never turns into a fake
 difference. Panel: identical → rc 0, one altered digest → rc 1, raw-only
 changes → printed as informational, rc 0.
 
+**Stability proven on the same body, 2026-11-30 22:49 UTC.** Two consecutive
+runs, same payload build (`tool=48dd9db1d419719c…`), produced the same manifest
+digest:
+
+```
+A: appFw=72d9136ff0ace1a1... pages=13 files=13 digest=d644ffe3bfc53e08... tool=48dd9db1...
+B: appFw=72d9136ff0ace1a1... pages=13 files=13 digest=d644ffe3bfc53e08... tool=48dd9db1...
+VERDICT: IDENTICAL on every page captured — appFw and all /cp + /lens file digests match
+```
+
+That is the evidence the two excluded pages were the only source of run-to-run
+drift: with 13 of 14 pages hashed, back-to-back runs agree exactly, including
+both raw partition digests.
+
 `/cp` has no `cpapp-a.bin` on this body; the A6700 reference and the synthetic
 test fixture both mention one, but the FX30 lists 12 files and `cpapp-b.bin` is
 the only `cpapp`.
@@ -564,6 +578,35 @@ Offline verification (no camera):
 
 Status: the payload and the host command are built and offline-tested; the live
 run on the FX30 is the next step and nothing has been written to NAND by it.
+
+**Measured on the stock FX30, 2026-11-30 22:48 UTC** (`logs/cp_20261130T224835Z`,
+12 files + `MANIFEST.txt` + `SHA256SUMS.txt`):
+
+```
+  probe      :    65536 B ... ok (0.1 s, 922 KiB/s)
+  probe      :   262144 B ... ok (0.1 s, 2726 KiB/s)
+  probe      :  1048576 B ... ok (0.2 s, 6009 KiB/s)
+  ceiling    : 1048576 B
+  files      : 12 (19891556 B)
+  stream     : 9a3f215cff5bd4f08efaf1a4af1d9607c788ad2c1eb048c89b17e25ecac10d5d
+  part size  : 1048576 B x 19 parts
+```
+
+What this establishes:
+- `GET_FILE2` returned 1 MiB in one call, 19 times, at ~6 MiB/s. The ceiling is
+  still a **lower bound**: the probe stopped because the host capped it at the
+  requested part size, not because the service failed. `--part-size 4194304`
+  probes up to 4 MiB when the real limit matters.
+- `cpapp-b.bin` (17,220,776 B) starts at stream offset 2,155,958 — not part
+  aligned — so it spans 17 part boundaries and still matches its digest, which
+  is the case the offline simulator was built around.
+- All 12 files match the fingerprint of the same body taken minutes later, and
+  re-concatenating them in manifest order reproduces the camera-side
+  `stream_sha` exactly: `19,891,556 B → 9a3f215c…10d5d`.
+- `shasum -a 256 -c SHA256SUMS.txt` is clean for all 12 files.
+
+`/lens` is a separate one-file tree (262,592 B) and was not copied; the same
+command with `--root /lens` does it.
 
 ---
 

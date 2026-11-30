@@ -148,8 +148,10 @@ sudo .venv/bin/python -I -B scripts/wbi.py cpdump --fp logs/fp_<...>.txt --allow
 - Two CP pages are excluded from the page hash and declared in the manifest (`skip 020d9000 reason=runtime_dynamic`, `skip 0155d000 reason=isp_registers`), because live state moves them. 13 pages are hashed.
 - Raw `/dev/nflasha8` / `/dev/nflasha18` digests are informational: they include vfat free space and timestamps, so two healthy bodies differ there.
 - `cpdump` probes with a known byte pattern (64 KiB → 256 KiB → 1 MiB → 4 MiB) and copies with the largest part size that came back intact, so an unmeasured `GET_FILE2` limit costs one probe instead of a corrupt copy. `MANIFEST.txt`, `SHA256SUMS.txt` and a per-file part-offset manifest are written next to the files.
+- **Measured 2026-11-30:** `GET_FILE2` returned 1 MiB per call at ~6 MiB/s, so `/cp` came down as 19 parts in one run (`logs/cp_20261130T224835Z`). All 12 files match the body's fingerprint and the re-concatenated stream reproduces the camera-side digest `9a3f215c…10d5d`. That 1 MiB ceiling is a lower bound: the probe stopped at the requested part size, not on a service error.
 - The copy is read-only on the camera: the tree is opened `O_RDONLY` and the parts live in `tmpfs`. The only flash write is the usual `libJit.so` staging on `nflasha6`, which `--allow-flash-staging` authorises.
 - Measured `/cp`: 12 files, 19,891,556 B, largest `cpapp-b.bin` 17,220,776 B. `/lens`: 1 file, 262,592 B.
+- Two back-to-back `fp` runs on the same body give the same tree digest (`d644ffe3…5022`), so the fingerprint is reproducible, not a one-shot snapshot.
 
 To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist`.
 
