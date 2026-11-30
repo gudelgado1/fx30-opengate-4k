@@ -125,7 +125,9 @@ sudo .venv/bin/python -I -B scripts/wbi.py restore logs/wbi_hdr_<...>.bin --allo
 - Test on your own camera first; do not run `clear` on someone else's body without a backup and a recovery plan.
 - **Test status:** `hdr` and `hdr --persist` verified on a stock FX30 on 2026-11-30 (`WBI2`, `sections=1409`, `sector=512`, bytes 88–511 zero, dump SHA-256 in `CONTEXT_FOR_AGENT.md` §5.4). `restore --from-camera` verified on the same body: `write=512`, `fsync=0`, `match=1`. `qa` returned GO (11/11). `clear` ran on the same body (`zero=1`, `fsync=0`) and the cold boot — battery out for at least 30 s — reached the normal shooting screen with the header still entirely zero, so the bootloader read NAND and did not rebuild the snapshot. The first boot took longer than usual.
 
-Modules: `bins/fx30_wbi_{hdr,clear,restore}_v1.so`; source in `sources/fx30_wbi_v1.c`; build with `python3 builders/build_wbi_v1.py`.
+Modules: `bins/fx30_wbi_{hdr,hdrp,qa,clear,restore}_v1.so`; source in `sources/fx30_wbi_v1.c`; build with `python3 builders/build_wbi_v1.py`.
+
+To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist`.
 
 ---
 

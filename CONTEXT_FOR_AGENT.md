@@ -399,6 +399,16 @@ Do not run `clear` on a body whose `appFw.so` state is unknown without a
 recovery plan. A cold boot after clear takes the file layout from NAND; a
 broken file can prevent boot.
 
+**Distribution bundle.** `builders/build_dist.py` produces
+`dist/FX30-WBI-Tool-<date>-macos.zip` (~43 MB): CPython 3.13 for arm64 and
+x86_64 (python-build-standalone), pyusb / libusb-package / pycryptodomex /
+importlib_resources installed into each interpreter's site-packages, and
+`app/` with `scripts/wbi.py`, `run_fx30_opengate.py`, `kit/` and `bins/`.
+`RUN_WBI.command` offers QA, hdr, clear and restore; clear runs QA first and
+refuses to continue on NO-GO. Both interpreters run `self-test` and
+`--verify-offline` before the zip is written. The zip is not committed
+(`dist/` is ignored).
+
 ---
 
 ## 6. Quick Commands for Future Agents
@@ -420,6 +430,9 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --probe --allow-flash-staging
 
 # WBI offline self-test (safe, no camera)
 .venv/bin/python -I -B scripts/wbi.py self-test
+
+# Build the self-contained macOS bundle for another person (downloads once)
+python3 builders/build_dist.py --out dist
 
 # WBI read-only pre-clear gate (header + partition + appFw.so digest, verdict GO/NO-GO)
 sudo .venv/bin/python -I -B scripts/wbi.py qa --allow-flash-staging

@@ -17,3 +17,9 @@ camera_private/
 *.MP4
 *.mp4
 *.XML
+
+# Distribution bundles (built, not committed)
+dist/
+
+# Build caches (interpreter/wheels)
+.build/
