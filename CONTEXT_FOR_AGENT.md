@@ -404,10 +404,16 @@ broken file can prevent boot.
 x86_64 (python-build-standalone), pyusb / libusb-package / pycryptodomex /
 importlib_resources installed into each interpreter's site-packages, and
 `app/` with `scripts/wbi.py`, `run_fx30_opengate.py`, `kit/` and `bins/`.
-`RUN_WBI.command` offers QA, hdr, clear and restore; clear runs QA first and
-refuses to continue on NO-GO. Both interpreters run `self-test` and
-`--verify-offline` before the zip is written. The zip is not committed
-(`dist/` is ignored).
+The menu offers QA, clear, open-reports and exit; clear runs QA first, refuses
+to continue on NO-GO, and also aborts when the header is already cleared.
+hdr/restore stay reachable on the command line for the operator, not in the
+friend-facing menu. Every session is mirrored to
+`app/logs/relatorio_<timestamp>.txt`, which is the file the friend sends back.
+The launcher and its two text files live in `builders/dist_files/`, so they can
+be edited and shell-checked without touching the builder. Both interpreters run
+`self-test` and `--verify-offline` before the zip is written, and the builder
+writes a `.sha256` sidecar next to the zip. The zip is not committed (`dist/`
+is ignored).
 
 ### 5.5 Body fingerprint (`scripts/wbi.py fp`, read-only)
 
