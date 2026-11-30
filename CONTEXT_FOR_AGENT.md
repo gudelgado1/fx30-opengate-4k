@@ -328,6 +328,13 @@ That matches `fx30map/README.md:127` (79,032,104 B / `72d9136f…b24883`),
 extracted independently from the official firmware package, so the reference in
 `bins/APPFW_SHA256.txt` has two independent sources.
 
+**Gate result on the stock body, 2026-11-30: GO.** All eleven checks passed in a
+single run: `nflasha5` = 314,572,800 B, `WBI2` / `sector=512`, header SHA-256
+`99dd864e…7861ad` (unchanged across five reads), `/usr/lib/appFw.so` = ELF64
+AArch64, 79,032,104 B, stock digest, and the camera-side backup identical to the
+fresh header. On this body the `clear` can only drop a warm-boot snapshot; the
+file content the next boot reads is the stock `appFw.so`.
+
 First hardware QA run failed with `appfw_read=0` and the SHA-256 of the empty
 string: `lseek(SEEK_END)` left the file position at EOF and the hash loop used
 `read()`. Fixed to `pread` with explicit offsets; the host now also rejects the
@@ -365,6 +372,9 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --probe --allow-flash-staging
 
 # WBI offline self-test (safe, no camera)
 .venv/bin/python -I -B scripts/wbi.py self-test
+
+# WBI read-only pre-clear gate (header + partition + appFw.so digest, verdict GO/NO-GO)
+sudo .venv/bin/python -I -B scripts/wbi.py qa --allow-flash-staging
 
 # WBI read-only header dump (stages libJit on nflasha6)
 sudo .venv/bin/python -I -B scripts/wbi.py hdr --allow-flash-staging
