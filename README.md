@@ -139,6 +139,7 @@ sudo .venv/bin/python -I -B scripts/wbi.py fp --allow-flash-staging
 .venv/bin/python -I -B scripts/wbi.py fp-diff logs/fp_A.txt logs/fp_B.txt
 
 # Copy /cp to logs/cp_<ts>/ (read-only; measures the GET_FILE2 ceiling first)
+# Other trees get their own prefix: --root /setting -> logs/setting_<ts>/, etc.
 sudo .venv/bin/python -I -B scripts/wbi.py cpdump --allow-flash-staging
 
 # Same, and check every copied file against a measured fingerprint

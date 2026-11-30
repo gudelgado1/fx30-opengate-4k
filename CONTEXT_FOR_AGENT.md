@@ -512,7 +512,8 @@ the only `cpapp`.
 ### 5.6 Copying a NAND vfat tree to the host (`cpdump`, read-only)
 
 `sudo .venv/bin/python -I -B scripts/wbi.py cpdump --allow-flash-staging`
-copies `/cp` to `logs/cp_<ts>/` without writing to NAND. The source tree is
+copies `/cp` to `logs/cp_<ts>/` without writing to NAND; another `--root`
+lands in `logs/<root>_<ts>/` (`/setting` -> `logs/setting_<ts>/`). The source tree is
 opened read-only and streamed into parts on `/tmp_wbshd` (tmpfs), so the only
 flash write is the usual `libJit.so` staging on `nflasha6`.
 
