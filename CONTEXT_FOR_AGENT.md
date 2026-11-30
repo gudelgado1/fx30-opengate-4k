@@ -48,7 +48,7 @@ Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's
 | `bins/fx30_read_probe_v2.so` | CP read-only probe (`--probe` in Movie mode, dumps `1024 B` active imager/P2S/outsz/LCD state) | 5,832 B | `43c0ec9d8b976b70863859d8c7f4ede0f6324cdd536b66904cad35603d4f1cb7` |
 
 - `run_fx30_opengate.py` / `RUN_FX30_OPENGATE.command` — single-session USB injector & interactive macOS launcher.
-- WBI tool binaries (separate from the 7 Open Gate helpers): `bins/fx30_wbi_hdr_v1.so` (read-only header dump), `bins/fx30_wbi_clear_v1.so` (persistent backup + clear), `bins/fx30_wbi_restore_v1.so` (restore); SHAs in `bins/WBI_SHA256SUMS.txt`.
+- WBI tool binaries (separate from the 7 Open Gate helpers): `bins/fx30_wbi_hdr_v1.so` (read-only header dump), `bins/fx30_wbi_hdrp_v1.so` (same + persistent backup), `bins/fx30_wbi_qa_v1.so` (pre-clear gate: header + partition + `appFw.so` digest), `bins/fx30_wbi_clear_v1.so` (persistent backup + clear), `bins/fx30_wbi_restore_v1.so` (restore); SHAs in `bins/WBI_SHA256SUMS.txt`.
 - `sources/` — exact `.c` sources for all 3 CP helpers (`fx30_cp_30p_v7.c`, `fx30_dmmwb_safe_v2.c`, `fx30_read_probe_v2.c`) plus `fx30_wbi_v1.c` (freestanding WBI header tool).
 - `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`, `build_fx30_24p_4k_v1.py`, `build_wbi_v1.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`. The AP helpers are pure byte-splices of a prebuilt `libJit` base and only need the live `av-cam.bin` probe (`FX30_PROBE=<path>` to override the default search).
 - `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `compare_probes.py` (compares AVWN tables across two probe dumps), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam), `fix_mp4_2560.py` and `wbi.py` (WBI header read/backup/clear/restore; see §5.4).
@@ -307,6 +307,19 @@ out "block device is read-only for this process" and "fsync is rejected" on the
 FX30. It does **not** test the bootloader's reaction to an actually-zeroed
 header; the current evidence for that is fx30-senser-map `docs/19`, where a real
 FX30 cold-booted after clearing the WBI (via sysfs, not a raw write).
+
+**Pre-clear gate (`scripts/wbi.py qa`).** Read-only. One payload run checks:
+`nflasha5` magic and `sector_size`, the `nflasha5` byte size (expects
+314,572,800), that `/usr/lib/appFw.so` is an ELF64 AArch64 file, and its
+SHA-256. The host re-verifies that the camera-side backup equals the freshly
+read header. Verdict is **GO** only when the digest is listed in
+`bins/APPFW_SHA256.txt`, i.e. the exact file the next cold boot would read is a
+recorded stock file. Anything else is NO-GO.
+
+The digest is computed in the payload by `sources/sha256_freestanding.h`, which
+is verified against `shasum -a 256` on the host (`builders/test_sha256.c`) for
+0/3/55/56/63/64/65/512/1e6-byte inputs before any build. The verdict logic is a
+pure function (`evaluate_qa`) with its own offline asserts.
 
 Two host-side bugs surfaced in this run and are fixed:
 - `parse_kv` split on the first `=` only, so `match=1 diff=0` became

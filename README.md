@@ -103,6 +103,9 @@ Understanding Sony's warmboot behavior (`warm.mode=2`) is essential on set:
 `--opengate-pro` applies the patch in RAM and **does not modify firmware**. If someone wrote a modified `appFw.so` and later reverted the file, the boot may still restore the old `/dev/nflasha5` (WBI) snapshot, making the revert **look** like it failed. `scripts/wbi.py` reads, backs up, clears and restores **only the first 512 B** of that header.
 
 ```zsh
+# 0) Read-only QA: header, partition size, appFw.so SHA-256 and backup
+sudo .venv/bin/python -I -B scripts/wbi.py qa --allow-flash-staging
+
 # 1) Read-only: show magic/sections/sector and save the header on the host
 sudo .venv/bin/python -I -B scripts/wbi.py hdr --allow-flash-staging
 
@@ -113,6 +116,7 @@ sudo .venv/bin/python -I -B scripts/wbi.py clear --allow-flash-staging --yes
 sudo .venv/bin/python -I -B scripts/wbi.py restore logs/wbi_hdr_<...>.bin --allow-flash-staging --yes
 ```
 
+- `qa` is the gate: it returns **GO** only when the measured `/usr/lib/appFw.so` SHA-256 is listed in `bins/APPFW_SHA256.txt` **and** the camera-side backup matches the current header. Record a body in that file only after confirming it never had `appFw.so` modified.
 - The backup lives on the host (`logs/wbi_hdr_*.bin`) **and** on the camera (`/tmp/jiritsu/wbihdr_backup.bin`). Do not delete either until the camera boots normally.
 - After `clear`: power off, **remove the battery for ≥30 s**, then boot. A warm restart may still use the old snapshot.
 - **Risk:** with the WBI cleared, the next boot takes the `/usr/lib/appFw.so` layout from NAND. If that file is modified or corrupt, the camera may not boot. Have a recovery path (USB/official) first.
