@@ -153,7 +153,7 @@ sudo .venv/bin/python -I -B scripts/wbi.py cpdump --fp logs/fp_<...>.txt --allow
 - Measured `/cp`: 12 files, 19,891,556 B, largest `cpapp-b.bin` 17,220,776 B. `/lens`: 1 file, 262,592 B.
 - Two back-to-back `fp` runs on the same body give the same tree digest (`d644ffe3…5022`), so the fingerprint is reproducible, not a one-shot snapshot.
 
-To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist`. The launcher and the two text files it ships live in `builders/dist_files/`; every session is logged to `app/logs/relatorio_<ts>.txt` inside the bundle, and the builder writes a `.sha256` next to the zip.
+To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist` for the WBI tool, or `python3 builders/build_dist.py --flavor cpdump --out dist` for a one-action `/cp` dump. The launchers and text files live in `builders/dist_files/`; the WBI menu logs to `app/logs/relatorio_<ts>.txt`, the CP dump logs to `app/logs/cpdump_<ts>.txt` and leaves a `cp_dump_<ts>.zip` next to the launcher, and the builder writes a `.sha256` next to the zip.
 
 ---
 

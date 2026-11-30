@@ -412,8 +412,12 @@ friend-facing menu. Every session is mirrored to
 The launcher and its two text files live in `builders/dist_files/`, so they can
 be edited and shell-checked without touching the builder. Both interpreters run
 `self-test` and `--verify-offline` before the zip is written, and the builder
-writes a `.sha256` sidecar next to the zip. The zip is not committed (`dist/`
-is ignored).
+writes a `.sha256` sidecar next to the zip. `--flavor cpdump` builds
+`FX30-CP-Dump-<date>-macos.zip` instead: the launcher runs
+`cpdump --out app/logs/cp_<timestamp>`, then zips that directory next to the
+launcher as `cp_dump_<timestamp>.zip` and writes its own `.sha256`. It has no
+menu and no QA gate, because copying /cp is read-only. The zip is not committed
+(`dist/` is ignored).
 
 ### 5.5 Body fingerprint (`scripts/wbi.py fp`, read-only)
 
