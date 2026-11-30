@@ -321,6 +321,18 @@ is verified against `shasum -a 256` on the host (`builders/test_sha256.c`) for
 0/3/55/56/63/64/65/512/1e6-byte inputs before any build. The verdict logic is a
 pure function (`evaluate_qa`) with its own offline asserts.
 
+Measured on the stock FX30, 2026-11-30 (read-only):
+`/usr/lib/appFw.so` = 79,032,104 B,
+sha256 `72d9136ff0ace1a10220f3da354fb61b1b8aa61236b62f5a42d5cbe4afb24883`.
+That matches `fx30map/README.md:127` (79,032,104 B / `72d9136f…b24883`),
+extracted independently from the official firmware package, so the reference in
+`bins/APPFW_SHA256.txt` has two independent sources.
+
+First hardware QA run failed with `appfw_read=0` and the SHA-256 of the empty
+string: `lseek(SEEK_END)` left the file position at EOF and the hash loop used
+`read()`. Fixed to `pread` with explicit offsets; the host now also rejects the
+empty-input digest and checks `appfw_read == appfw_size`.
+
 Two host-side bugs surfaced in this run and are fixed:
 - `parse_kv` split on the first `=` only, so `match=1 diff=0` became
   `match="1 diff=0"` and a successful restore was reported as failed. There is
