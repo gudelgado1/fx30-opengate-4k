@@ -722,6 +722,33 @@ filesystem is unknown and `cpdump` copies mounted trees only), the rest of
 `/usr` beyond `appFw.so`, and sensor/AFE registers. Those stay open questions
 unless a reader for them is added.
 
+**Measured 2026-12-01 — AP2 stock body vs the affected E38 body**
+(`fx30_diag_20261201-103312.zip` sha256 `9084d2be…610f` vs
+`fx30_diag_20261130-213755.zip` sha256 `969467a7…eb7a`, both sidecars OK):
+
+| layer | result |
+|---|---|
+| `appFw.so` | equal, 79,032,104 B, `72d9136f…b24883` = stock on both |
+| static CP pages | 13/13 igual digest; both skip `0x0155d000` (isp_registers) and `0x020d9000` (runtime_dynamic) |
+| `/cp` + `/lens` | 13 files; only `nor_ldr.img` differs (133 B, the DGU6 block) |
+| WBI header | both 512 B of `00` (cleared) |
+| `/setting` | 24 files both; 13 equal, 11 differ |
+
+The `/setting` differences are per-unit/variant, not a wipe: `psd.bin` keeps
+the same 0x20-byte header and a 96% dense payload (87.35% of bytes differ,
+deltas mostly ±1..±10); `defdet.bin` keeps counts `25 53`, is 94-95% `0xff` on
+both, and differs in 5.90% of bytes. The `Backup.bin` board strings are
+`CX96701_AP2` (this body) and `CX96700_E38` (the affected one) with the same
+build string `31182_15.2025122501` — different variants, so `psd`/`defdet` are
+expected to differ and this comparison cannot validate the affected sensor's
+calibration. `bt_conf.cnf` is the 15-byte `Temporary File` placeholder on the
+E38 and a full 847 B config here; `facerec0..3` are all-zero on the E38 and
+filled here. No `smode` file exists under `/setting` on either body, so the
+diagnosis document's `/setting/sen/smode = "UU"` is not in this firmware's
+tree. Conclusion recorded in the report: no readable firmware or state file
+differs in a way that explains the half-black/half-magenta frame; the live CP
+pages, `nflasha4`, EEPROM/OTP and the sensor/AFE remain the open layers.
+
 ---
 
 ## 6. Quick Commands for Future Agents
