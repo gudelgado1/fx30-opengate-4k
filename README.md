@@ -167,7 +167,26 @@ python3 -B scripts/dump_diff.py --self-test
 - Two back-to-back `fp` runs on the same body give the same tree digest (`d644ffe3…5022`), so the fingerprint is reproducible, not a one-shot snapshot.
 - **Cross-body comparison (2026-12-01):** a second FX30's `/cp` (zip from the `FX30-CP-Dump` bundle) and the stock body are identical in 11 of 12 files. Only `nor_ldr.img` differs: 133 B in 417,792 (0.032%), all in the DGU6 `MIS_HEAD` region at `0x40000` (`%MIS for DGU6 #Prameter version:600019`). `cpapp-b.bin`, `cpImg.dat`, `MIS.bin` and the other files are byte-identical, so the difference is per-body live DGU6 parameters, not a code or firmware-version change. `MIS.bin` (119,296 B) matches the live region at every offset except 1,129 bytes where the shipped file is `0xff`; both bodies fill the same offsets and only 133 values differ. `dump_diff.py` reproduces this and decodes the 23 MIS rows.
 
-To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist` for the WBI tool, or `python3 builders/build_dist.py --flavor cpdump --out dist` for a one-action `/cp` dump. The launchers and text files live in `builders/dist_files/`; the WBI menu logs to `app/logs/relatorio_<ts>.txt`, the CP dump logs to `app/logs/cpdump_<ts>.txt` and leaves a `cp_dump_<ts>.zip` next to the launcher, and the builder writes a `.sha256` next to the zip.
+To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist` for the WBI tool, `python3 builders/build_dist.py --flavor cpdump --out dist` for a one-action `/cp` dump, or `--flavor diag` for the diagnosis bundle below. The launchers and text files live in `builders/dist_files/`; the WBI menu logs to `app/logs/relatorio_<ts>.txt`, the CP dump logs to `app/logs/cpdump_<ts>.txt` and leaves a `cp_dump_<ts>.zip` next to the launcher, and the builder writes a `.sha256` next to the zip.
+
+### Diagnosis bundle: appFw + WBI + /setting
+
+`scripts/diag_fx30.py` collects the three layers a firmware-vs-hardware question needs: the `/usr/lib/appFw.so` digest (`fp`), the 512 B WBI header (`hdr`, never `hdrp`) and the whole `/setting` tree (`cpdump`). It runs all three on one USB session; the only camera write is the usual `libJit.so` staging on `/dev/nflasha6`.
+
+```zsh
+# Collect one body (read-only; 2-4 min)
+sudo .venv/bin/python -I -B scripts/diag_fx30.py collect --allow-flash-staging --zip
+
+# Compare two bodies layer by layer (directory, zip or plain dump)
+python3 -B scripts/diag_fx30.py compare logs/diag_A logs/diag_B
+
+# Offline self-test, no camera and no root
+python3 -B scripts/diag_fx30.py self-test
+```
+
+The bundle holds `diag.json`, `fingerprint.txt`, `wbi_header.bin` and `setting/`. The comparison reports appFw equal/different (and whether it is in the stock list), `/cp` + `/lens` digests, the WBI header state (live/cleared) and every `/setting` file, printing `sen/smode` when present. `psd.bin`, `defdet.bin` and `Backup.bin` carry a note because the diagnosis document assumes the updater preserves or rewrites them; that was not re-verified here.
+
+Not covered: PMBP (`nflasha23`), EEPROM/OTP, raw `nflasha4`, the rest of `/usr` beyond `appFw.so`, and sensor/AFE registers.
 
 ---
 

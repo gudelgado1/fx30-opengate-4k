@@ -160,6 +160,34 @@ os offsets, exceto 1.129 bytes onde o arquivo de fábrica é `0xff` — os dois
 corpos preenchem os mesmos offsets e só 133 valores mudam. O `dump_diff`
 decodifica as 23 linhas MIS e o float em `+0x798`. `--self-test` roda sem câmera.
 
+### Bundle de diagnóstico (appFw + WBI + /setting)
+
+O `diag_fx30.py` coleta as três camadas que faltavam para separar firmware,
+estado persistido e hardware: o digest do `/usr/lib/appFw.so` (via `fp`), o
+header WBI de 512 B (via `hdr`, sem `--persist`) e a árvore `/setting` (via
+`cpdump`). A única escrita na câmera é o staging do libJit em `/dev/nflasha6`.
+
+```zsh
+# Coletar um corpo (somente leitura; 2 a 4 min)
+sudo .venv/bin/python -I -B scripts/diag_fx30.py collect --allow-flash-staging --zip
+
+# Comparar dois corpos, camada por camada (pasta, zip ou dump simples)
+python3 -B scripts/diag_fx30.py compare logs/diag_A logs/diag_B
+
+# Self-test offline, sem câmera
+python3 -B scripts/diag_fx30.py self-test
+```
+
+O bundle tem `diag.json`, `fingerprint.txt`, `wbi_header.bin` e `setting/`.
+A comparação mostra appFw igual/diferente (e se está na lista stock), `/cp` +
+`/lens` por digest, header WBI (vivo/limpo) e cada arquivo do `/setting` — com
+o valor de `sen/smode` quando existe. `psd.bin`, `defdet.bin` e `Backup.bin`
+recebem uma nota porque o diagnóstico assume que o updater os
+preserva/reescreve; isso não foi reverificado aqui.
+
+O que o bundle não cobre: PMBP (`nflasha23`), EEPROM/OTP, `nflasha4` cru, o
+resto de `/usr` além do `appFw.so` e registradores do sensor/AFE.
+
 ---
 
 ## Estrutura do Repositório

@@ -51,7 +51,7 @@ Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's
 - WBI tool binaries (separate from the 7 Open Gate helpers): `bins/fx30_wbi_hdr_v1.so` (read-only header dump), `bins/fx30_wbi_hdrp_v1.so` (same + persistent backup), `bins/fx30_wbi_qa_v1.so` (pre-clear gate: header + partition + `appFw.so` digest), `bins/fx30_wbi_clear_v1.so` (persistent backup + clear), `bins/fx30_wbi_restore_v1.so` (restore); SHAs in `bins/WBI_SHA256SUMS.txt`.
 - `sources/` — exact `.c` sources for all 3 CP helpers (`fx30_cp_30p_v7.c`, `fx30_dmmwb_safe_v2.c`, `fx30_read_probe_v2.c`) plus `fx30_wbi_v1.c` (freestanding WBI header tool).
 - `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`, `build_fx30_24p_4k_v1.py`, `build_wbi_v1.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`. The AP helpers are pure byte-splices of a prebuilt `libJit` base and only need the live `av-cam.bin` probe (`FX30_PROBE=<path>` to override the default search).
-- `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `compare_probes.py` (compares AVWN tables across two probe dumps), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam), `fix_mp4_2560.py` and `wbi.py` (WBI header read/backup/clear/restore; see §5.4).
+- `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `compare_probes.py` (compares AVWN tables across two probe dumps), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam), `fix_mp4_2560.py`, `wbi.py` (WBI header read/backup/clear/restore; see §5.4), `dump_diff.py` (§5.7) and `diag_fx30.py` (firmware + WBI + `/setting` bundle; see §5.8).
 - `kit/` & `.venv/` — PMCA-RE USB service transport and isolated Python virtualenv with `pyusb`.
 
 ---
@@ -416,7 +416,11 @@ writes a `.sha256` sidecar next to the zip. `--flavor cpdump` builds
 `FX30-CP-Dump-<date>-macos.zip` instead: the launcher runs
 `cpdump --out app/logs/cp_<timestamp>`, then zips that directory next to the
 launcher as `cp_dump_<timestamp>.zip` and writes its own `.sha256`. It has no
-menu and no QA gate, because copying /cp is read-only. The zip is not committed
+menu and no QA gate, because copying /cp is read-only. `--flavor diag` builds
+`FX30-Diag-<date>-macos.zip`: the launcher runs `diag_fx30.py collect` (see
+§5.8), which reads appFw, the WBI header and /setting into one bundle, and
+leaves `fx30_diag_<timestamp>.zip` next to the launcher. It also has no menu
+and no QA gate; every layer it reads is read-only. The zip is not committed
 (`dist/` is ignored).
 
 ### 5.5 Body fingerprint (`scripts/wbi.py fp`, read-only)
@@ -665,6 +669,59 @@ data — the same offsets in both. Only 133 of those values differ between the
 two bodies. So `MIS.bin` behaves as the shipped fill template and the live page
 is that template plus per-body values, not a different firmware build.
 
+### 5.8 Diagnosis bundle (`diag_fx30`, firmware + WBI + /setting)
+
+`scripts/diag_fx30.py` exists because a "is it firmware, /setting or hardware?"
+question needs three layers that `dump_diff` alone cannot see. `collect` runs
+three existing read-only payloads on one USB session:
+
+| layer | source | payload |
+|---|---|---|
+| application | `/usr/lib/appFw.so` digest, `/cp` + `/lens` digests, static CP pages | `fp` |
+| WBI | first 512 B of `/dev/nflasha5` | `hdr` (never `hdrp`) |
+| persisted state | whole `/setting` tree | `cpdump` |
+
+The only camera write is the usual `libJit.so` staging on `/dev/nflasha6`.
+`hdr` without `--persist` and `fp` write only to `/tmp_wbshd` (tmpfs). The
+`qa` payload is deliberately not used: when the header is `WBI2` it also writes
+a 512 B backup to `/tmp/jiritsu`, and the diagnosis does not need it.
+
+```
+sudo .venv/bin/python -I -B scripts/diag_fx30.py collect --allow-flash-staging --zip
+python3 -B scripts/diag_fx30.py compare logs/diag_A logs/diag_B [--report out.txt]
+python3 -B scripts/diag_fx30.py self-test
+```
+
+Bundle: `diag.json` (session, module SHAs, per-root manifest summary, coverage
+list), `fingerprint.txt`, `wbi_header.bin` (+ `.txt`), `setting/` and a
+top-level `SHA256SUMS.txt`. `--zip` writes `diag_<ts>.zip` plus a `.sha256`
+sidecar. `compare` accepts a bundle directory, the zip, or a plain `cpdump`
+directory; it verifies every file against the manifest and recomputes the
+stream digest before comparing, so a truncated copy is exit 2, never a
+difference.
+
+The report is layer-oriented: appFw status (`stock` only when the digest is in
+`bins/APPFW_SHA256.txt`), `/cp` + `/lens` per-file digests, WBI state
+(`WBI2` / zeroed / unknown), and every `/setting` file with byte runs for the
+ones that differ. Basenames `smode`, `psd.bin`, `defdet.bin` and `Backup.bin`
+get an explicit note: the diagnosis document assumes the updater preserves or
+rewrites them, and that was not re-verified here. A `psd.bin`/`defdet.bin`
+difference therefore cannot be presented as "the update will fix it".
+
+Verified: the offline self-test covers identical bundles (rc 0), a changed
+`sen/smode` (rc 1), a cleared WBI header (rc 1), a file altered without
+updating the manifest (rejected), and a zip with a wrong sidecar (rejected).
+The comparator also reproduces the real cross-body `/cp` result — 11 identical
+files, `nor_ldr.img` with 133 B in 34 runs — from the two plain dumps above.
+`scripts/diag_fx30.py` is copied into the `FX30-Diag` bundle
+(`builders/build_dist.py --flavor diag`), which runs the same self-test before
+zipping.
+
+Not covered by design: PMBP (`nflasha23`), EEPROM/OTP, raw `nflasha4` (its
+filesystem is unknown and `cpdump` copies mounted trees only), the rest of
+`/usr` beyond `appFw.so`, and sensor/AFE registers. Those stay open questions
+unless a reader for them is added.
+
 ---
 
 ## 6. Quick Commands for Future Agents
@@ -716,4 +773,9 @@ sudo .venv/bin/python -B scripts/dump_diff.py --dump --reference logs/cp_A
 
 # Offline end-to-end test of the copy payload (compiles it for the host)
 python3 builders/test_cp_copy_sim.py
+
+# One diagnosis bundle: appFw digest + WBI header + whole /setting (read-only)
+sudo .venv/bin/python -I -B scripts/diag_fx30.py collect --allow-flash-staging --zip
+python3 -B scripts/diag_fx30.py compare logs/diag_A logs/diag_B
+python3 -B scripts/diag_fx30.py self-test
 ```
