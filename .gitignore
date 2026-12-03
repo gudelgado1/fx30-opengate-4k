@@ -21,5 +21,8 @@ camera_private/
 # Distribution bundles (built, not committed)
 dist/
 
+# Per-unit body references (SHA-256 of the unit id and calibration)
+.body_refs.json
+
 # Build caches (interpreter/wheels)
 .build/
