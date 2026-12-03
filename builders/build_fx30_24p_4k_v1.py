@@ -13,10 +13,12 @@ and "23.98p breaks", and it is why 23.98p can come back up 16:9-inside-3:2
 that og_v5 never touched.
 
 The uncovered records are twins of covered ones: `101607` and `101613` are
-byte-identical in the pf table except for three variant bytes (`+0x36`,
-`+0x3f`, `+0xe8`), and og_v5 patches one twin of each pair. When the switch
-re-selects the unpatched twin the image path keeps 2160 while the output
-record is 2560, which is exactly a 16:9 image letterboxed inside a 3:2
+byte-identical in the 0x100-byte pf record (base `key-0x20`, key at `+0x00`)
+apart from the key id and three variant fields: `-0x18` (u8), `+0x36` (u16)
+and `+0x3f` (u8), all key-relative. (`+0xe8` is the next record's `+0x08`,
+not a field of this record.) og_v5 patches one twin of each pair. When the
+switch re-selects the unpatched twin the image path keeps 2160 while the
+output record is 2560, which is exactly a 16:9 image letterboxed inside a 3:2
 frame.
 
 This helper applies the SAME four-site transformation that og_v5 already
