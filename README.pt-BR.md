@@ -179,8 +179,10 @@ sudo .venv/bin/python -I -B scripts/nand_dump.py clean --allow-flash-staging
 # Teste offline ponta a ponta, sem câmera e sem root
 python3 builders/test_nand_dump_sim.py
 
-# Zip limpo da ferramenta para entregar (só a ferramenta, sem dumps)
+# Dois zips para entregar: só a ferramenta (~100 KB) ou auto-contido
+# para um Mac sem Python e sem pyusb (~41 MB, arm64 + x86_64)
 python3 builders/build_nand_dist.py --out dist
+python3 builders/build_dist.py --flavor nand --out dist
 ```
 
 - O device é aberto `O_RDONLY` e lido com `pread`; as escritas em flash são o staging de 13 KB do `libJit.so` e o request de ~64 B, ambos em `nflasha6`.
