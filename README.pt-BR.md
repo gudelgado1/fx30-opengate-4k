@@ -180,7 +180,7 @@ sudo .venv/bin/python -I -B scripts/nand_dump.py clean --allow-flash-staging
 python3 builders/test_nand_dump_sim.py
 ```
 
-- O device é aberto `O_RDONLY` e lido com `pread`; a única escrita em flash é o staging de 13 KB do `libJit.so` em `nflasha6`.
+- O device é aberto `O_RDONLY` e lido com `pread`; as escritas em flash são o staging de 13 KB do `libJit.so` e o request de ~64 B, ambos em `nflasha6`.
 - As janelas vão para `/tmp_wbshd` (tmpfs). O host confere o FNV antes de gravar `<name>.bin.part`, faz fsync e só então apaga a cópia na câmera. Pull curto é repetido e depois tratado encolhendo a janela (4×) e rebobinando; o teto medido do `GET_FILE2` é 1 MiB, por isso esse é o padrão.
 - Uma queda deixa um `.part`; a próxima execução retoma na última fronteira de janela. O manifesto leva o SHA-256 final, o tamanho da janela, a contagem e o digest do payload.
 - **Estado em 2026-12-03:** payload e host compilam e 32 checagens offline passam; o portão real (`nflasha4`) ainda não rodou. Estimativa de ~18 min para os 3,83 GB completos a 6 MiB/s medidos, mais uma carga de payload a cada 8 janelas.

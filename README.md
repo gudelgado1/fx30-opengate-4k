@@ -220,7 +220,7 @@ sudo .venv/bin/python -I -B scripts/nand_dump.py clean --allow-flash-staging
 python3 builders/test_nand_dump_sim.py
 ```
 
-- The device is opened `O_RDONLY` and read with `pread`; the only flash write is the 13 KB `libJit.so` staging on `nflasha6`.
+- The device is opened `O_RDONLY` and read with `pread`; the flash writes are the 13 KB `libJit.so` staging and the ~64 B request file, both on `nflasha6`.
 - Windows land in `/tmp_wbshd` (tmpfs). The host verifies the FNV before writing `<name>.bin.part`, fsyncs, then deletes the camera copy. A short pull is retried and then handled by shrinking the window (4×) and rewinding; the measured `GET_FILE2` ceiling is 1 MiB, so that is the default.
 - A crash leaves a `.part`; the next run resumes at the last whole-window boundary. The manifest carries the final SHA-256, part size, window count and the payload digest.
 - **Status 2026-12-03:** payload and host are built and 32 offline checks pass; the live gate (`nflasha4`) has not run yet. Estimated ~18 min for the full 3.83 GB at the measured 6 MiB/s plus one payload load per 8 windows.
