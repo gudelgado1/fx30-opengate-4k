@@ -6,7 +6,7 @@ Hardware-verified runtime **4K Open Gate 3:2 (`3840×2560`)** release for the **
 
 Applies full-height **3:2 (`5952×3968` → `3840×2560`)** oversampled readout in **one USB service session (~10 seconds)** with zero dropped frames across **XAVC HS 4K** (`23.98p`), **XAVC S 4K** (`23.98p`/`29.97p`), and **XAVC S-I 4K (All-Intra)** (`23.98p`/`29.97p`), plus full 3:2 monitoring and AF/Tracking overlays on both the camera LCD and external HDMI monitors.
 
-Side investigations that are not part of the patch itself — WBI header, body fingerprint, body identity, `/cp` copies, dump diff, firmware-vs-state diagnosis, grid probe — are indexed in [`studies/`](studies/README.md).
+The grid-probe write-up — measuring the half-frame seam directly from a recorded clip — is in [`studies/grid-probe.md`](studies/grid-probe.md).
 
 ---
 
@@ -119,137 +119,6 @@ Understanding Sony's warmboot behavior (`warm.mode=2`) is essential on set:
   - **Rule of thumb:** a magenta strip at the bottom of standby means the CP state is stale. Re-run `--opengate-pro`; do not record in that state.
   - **To return 100% to stock (`16:9`):** Turn the camera OFF and **remove the battery for ~10 seconds** to clear both AP WBI and CP RAM.
 
-### Clearing the WBI snapshot (separate tool, advanced)
-
-`--opengate-pro` applies the patch in RAM and **does not modify firmware**. If someone wrote a modified `appFw.so` and later reverted the file, the boot may still restore the old `/dev/nflasha5` (WBI) snapshot, making the revert **look** like it failed. `scripts/wbi.py` reads, backs up, clears and restores **only the first 512 B** of that header.
-
-```zsh
-# 0) Read-only QA: header, partition size, appFw.so SHA-256 and backup
-sudo .venv/bin/python -I -B scripts/wbi.py qa --allow-flash-staging
-
-# 1) Read-only: show magic/sections/sector and save the header on the host
-sudo .venv/bin/python -I -B scripts/wbi.py hdr --allow-flash-staging
-
-# 2) Clear (persistent backup first; requires --yes)
-sudo .venv/bin/python -I -B scripts/wbi.py clear --allow-flash-staging --yes
-
-# 3) Undo before the cold boot, if needed
-sudo .venv/bin/python -I -B scripts/wbi.py restore logs/wbi_hdr_<...>.bin --allow-flash-staging --yes
-```
-
-- `qa` is the gate: it returns **GO** only when the measured `/usr/lib/appFw.so` SHA-256 is listed in `bins/APPFW_SHA256.txt` **and** the camera-side backup matches the current header. Record a body in that file only after confirming it never had `appFw.so` modified. On an already-cleared body it also returns **GO**, with "nothing to clear".
-- The backup lives on the host (`logs/wbi_hdr_*.bin`) **and** on the camera (`/tmp/jiritsu/wbihdr_backup.bin`). Do not delete either until the camera boots normally.
-- After `clear`: power off, **remove the battery for ≥30 s**, then boot. A warm restart may still use the old snapshot.
-- **Risk:** with the WBI cleared, the next boot takes the `/usr/lib/appFw.so` layout from NAND. If that file is modified or corrupt, the camera may not boot. Have a recovery path (USB/official) first.
-- The tool is **not** a firmware updater and does not touch firmware partitions; the only byte range is `nflasha5[0..511]`.
-- **Connect the camera directly to the Mac, no hub.** Switching to service mode performs a USB device reset; behind chained hubs the first command can time out and the camera drops off the bus. If that happens, replug the cable or power-cycle the camera — nothing was written.
-- Test on your own camera first; do not run `clear` on someone else's body without a backup and a recovery plan.
-- **Test status:** `hdr` and `hdr --persist` verified on a stock FX30 on 2026-11-30 (`WBI2`, `sections=1409`, `sector=512`, bytes 88–511 zero, dump SHA-256 in `CONTEXT_FOR_AGENT.md` §5.4). `restore --from-camera` verified on the same body: `write=512`, `fsync=0`, `match=1`. `qa` returned GO (11/11). `clear` ran on the same body (`zero=1`, `fsync=0`) and the cold boot — battery out for at least 30 s — reached the normal shooting screen with the header still entirely zero, so the bootloader read NAND and did not rebuild the snapshot. The first boot took longer than usual.
-
-Modules: `bins/fx30_wbi_{hdr,hdrp,qa,clear,restore}_v1.so`; source in `sources/fx30_wbi_v1.c`; build with `python3 builders/build_wbi_v1.py`.
-
-### Body fingerprint and read-only copies
-
-`fp` builds a small identity manifest of a body instead of dumping 22 MB: `appFw.so` + the static CP pages the patch already proved + every file under `/cp` and `/lens`. `fp-diff` compares two saved manifests on the host. `cpdump` copies a whole vfat tree (`/cp` by default) to the Mac in parts staged on `/tmp_wbshd` (tmpfs) — read-only on the camera.
-
-```zsh
-# Fingerprint the body (read-only; ~30 s)
-sudo .venv/bin/python -I -B scripts/wbi.py fp --allow-flash-staging
-
-# Compare two fingerprints on the host, no camera needed
-.venv/bin/python -I -B scripts/wbi.py fp-diff logs/fp_A.txt logs/fp_B.txt
-
-# Copy /cp to logs/cp_<ts>/ (read-only; measures the GET_FILE2 ceiling first)
-# Other trees get their own prefix: --root /setting -> logs/setting_<ts>/, etc.
-sudo .venv/bin/python -I -B scripts/wbi.py cpdump --allow-flash-staging
-
-# Same, and check every copied file against a measured fingerprint
-sudo .venv/bin/python -I -B scripts/wbi.py cpdump --fp logs/fp_<...>.txt --allow-flash-staging
-
-# Compare two dumps on the host (directory or zip; verifies both streams)
-python3 -B scripts/dump_diff.py logs/cp_A logs/cp_B
-
-# One dump: the live DGU6 MIS block against the shipped MIS.bin
-python3 -B scripts/dump_diff.py --mis logs/cp_A
-
-# Dump first, then compare with a reference (root + camera connected)
-sudo .venv/bin/python -B scripts/dump_diff.py --dump --reference logs/cp_A
-
-# Offline self-test: synthetic dumps, no camera and no root
-python3 -B scripts/dump_diff.py --self-test
-```
-
-- Two CP pages are excluded from the page hash and declared in the manifest (`skip 020d9000 reason=runtime_dynamic`, `skip 0155d000 reason=isp_registers`), because live state moves them. 13 pages are hashed.
-- Raw `/dev/nflasha8` / `/dev/nflasha18` digests are informational: they include vfat free space and timestamps, so two healthy bodies differ there.
-- `cpdump` probes with a known byte pattern (64 KiB → 256 KiB → 1 MiB → 4 MiB) and copies with the largest part size that came back intact, so an unmeasured `GET_FILE2` limit costs one probe instead of a corrupt copy. `MANIFEST.txt`, `SHA256SUMS.txt` and a per-file part-offset manifest are written next to the files.
-- **Measured 2026-11-30:** `GET_FILE2` returned 1 MiB per call at ~6 MiB/s, so `/cp` came down as 19 parts in one run (`logs/cp_20261130T224835Z`). All 12 files match the body's fingerprint and the re-concatenated stream reproduces the camera-side digest `9a3f215c…10d5d`. That 1 MiB ceiling is a lower bound: the probe stopped at the requested part size, not on a service error.
-- The copy is read-only on the camera: the tree is opened `O_RDONLY` and the parts live in `tmpfs`. The only flash write is the usual `libJit.so` staging on `nflasha6`, which `--allow-flash-staging` authorises.
-- Measured `/cp`: 12 files, 19,891,556 B, largest `cpapp-b.bin` 17,220,776 B. `/lens`: 1 file, 262,592 B.
-- Two back-to-back `fp` runs on the same body give the same tree digest (`d644ffe3…5022`), so the fingerprint is reproducible, not a one-shot snapshot.
-- **Cross-body comparison (2026-12-01):** a second FX30's `/cp` (zip from the `FX30-CP-Dump` bundle) and the stock body are identical in 11 of 12 files. Only `nor_ldr.img` differs: 133 B in 417,792 (0.032%), all in the DGU6 `MIS_HEAD` region at `0x40000` (`%MIS for DGU6 #Prameter version:600019`). `cpapp-b.bin`, `cpImg.dat`, `MIS.bin` and the other files are byte-identical, so the difference is per-body live DGU6 parameters, not a code or firmware-version change. `MIS.bin` (119,296 B) matches the live region at every offset except 1,129 bytes where the shipped file is `0xff`; both bodies fill the same offsets and only 133 values differ. `dump_diff.py` reproduces this and decodes the 23 MIS rows.
-
-To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist` for the WBI tool, `python3 builders/build_dist.py --flavor cpdump --out dist` for a one-action `/cp` dump, or `--flavor diag` for the diagnosis bundle below. The launchers and text files live in `builders/dist_files/`; the WBI menu logs to `app/logs/relatorio_<ts>.txt`, the CP dump logs to `app/logs/cpdump_<ts>.txt` and leaves a `cp_dump_<ts>.zip` next to the launcher, and the builder writes a `.sha256` next to the zip.
-
-### Raw NAND dump over USB
-
-The camera never exposes `/dev/nflasha*` as USB block devices, so a raw dump has to be read inside it. `scripts/nand_dump.py` stages its own freestanding payload and pulls 1 MiB windows through `GET_FILE2`, with FNV-1a per window and SHA-256 per partition. No vendor loader tree, no SD card, no firmware write.
-
-```zsh
-# Build the payload (zig); the digest lands in bins/FX30_NAND_SHA256.txt
-python3 builders/build_nand_v1.py
-
-# What the camera reports (read-only)
-sudo .venv/bin/python -I -B scripts/nand_dump.py list --allow-flash-staging
-
-# First gate: 12.5 MB, 12 windows, 2 batches
-sudo .venv/bin/python -I -B scripts/nand_dump.py dump nflasha4 \
-    --out ~/fx30_dump --allow-flash-staging
-
-# The usual pair
-sudo .venv/bin/python -I -B scripts/nand_dump.py dump nflasha4 nflasha23 \
-    --out ~/fx30_dump --allow-flash-staging
-
-# Everything (nflasha6 skipped by default; it holds this session's libJit.so)
-sudo .venv/bin/python -I -B scripts/nand_dump.py dump-all \
-    --out ~/fx30_dump --allow-flash-staging
-
-# Remove camera-side leftovers (parts, manifest, request, libJit.so)
-sudo .venv/bin/python -I -B scripts/nand_dump.py clean --allow-flash-staging
-
-# Offline end-to-end test, no camera and no root
-python3 builders/test_nand_dump_sim.py
-
-# Two zips for handing over: the tool alone (~100 KB), or self-contained
-# for a Mac with no Python and no pyusb (~41 MB, arm64 + x86_64)
-python3 builders/build_nand_dist.py --out dist
-python3 builders/build_dist.py --flavor nand --out dist
-```
-
-- The device is opened `O_RDONLY` and read with `pread`; the flash writes are the 13 KB `libJit.so` staging and the ~64 B request file, both on `nflasha6`.
-- Windows land in `/tmp_wbshd` (tmpfs). The host verifies the FNV before writing `<name>.bin.part`, fsyncs, then deletes the camera copy. A short pull is retried and then handled by shrinking the window (4×) and rewinding. 1 MiB is the largest size proven so far (3,650 windows, all whole), so it is the default; `.part` boundaries survive a later change of `--part`.
-- A crash leaves a `.part`; the next run resumes at the last whole-window boundary. The manifest carries the final SHA-256, part size, window count and the payload digest.
-- **Verified on hardware 2026-12-03** on a stock FX30 (FW 6.01): `list` matched `partitions.txt` exactly (20 devices, 3,827,236,864 B), `nflasha4` closed in 1.5 s at 8.4 MB/s, and `dump-all` finished 19/19 partitions (3,801,022,464 B, `nflasha6` skipped) in 6.3 min at a 10.1 MB/s average, with no short pulls or retries. 32 offline checks still run without a camera.
-- `nflasha6` receives the staged `libJit.so`, so its image includes that transient artifact. `dump-all` skips it; `--include-staging` includes it. The detailed record is in [`studies/nand-dump.md`](studies/nand-dump.md).
-
-### Diagnosis bundle: appFw + WBI + /setting
-
-`scripts/diag_fx30.py` collects the three layers a firmware-vs-hardware question needs: the `/usr/lib/appFw.so` digest (`fp`), the 512 B WBI header (`hdr`, never `hdrp`) and the whole `/setting` tree (`cpdump`). It runs all three on one USB session; the only camera write is the usual `libJit.so` staging on `/dev/nflasha6`.
-
-```zsh
-# Collect one body (read-only; 2-4 min)
-sudo .venv/bin/python -I -B scripts/diag_fx30.py collect --allow-flash-staging --zip
-
-# Compare two bodies layer by layer (directory, zip or plain dump)
-python3 -B scripts/diag_fx30.py compare logs/diag_A logs/diag_B
-
-# Offline self-test, no camera and no root
-python3 -B scripts/diag_fx30.py self-test
-```
-
-The bundle holds `diag.json`, `fingerprint.txt`, `wbi_header.bin` and `setting/`. The comparison reports appFw equal/different (and whether it is in the stock list), `/cp` + `/lens` digests, the WBI header state (live/cleared) and every `/setting` file, printing `sen/smode` when present. `psd.bin`, `defdet.bin` and `Backup.bin` carry a note because the diagnosis document assumes the updater preserves or rewrites them; that was not re-verified here.
-
-Not covered: PMBP (`nflasha23`), EEPROM/OTP, raw `nflasha4`, the rest of `/usr` beyond `appFw.so`, and sensor/AFE registers.
-
 ---
 
 ## Diagnostics & Clip QA
@@ -279,8 +148,8 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 ├── bins/                         # 7 hardware-verified AArch64 ELF helpers + SHA256SUMS.txt
 ├── sources/                      # Exact C sources for the 3 CP helpers (v7, dmmwb, probe)
 ├── builders/                     # Reproducible Python generators/compilers (clang + zig)
-├── scripts/                      # AP gate, probe/dump diff, clip QA & MP4 helper, WBI/cpdump
-├── studies/                      # Side studies: WBI, fingerprint, body ID, cpdump, dump diff, diagnosis
+├── scripts/                      # AP composition gate, probe diff, clip QA & MP4 helper
+├── studies/                      # Grid probe: measuring the half-frame seam from a clip
 ├── kit/                          # Guarded USB service transport + pinned Sony-PMCA-RE
 ├── CONTEXT_FOR_AGENT.md          # Complete RE address map, patch details & agent handoff
 ├── AGENTS.md                     # Hard safety constraints for AI agents
