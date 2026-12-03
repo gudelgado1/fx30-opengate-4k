@@ -4,7 +4,7 @@
 
 Release validado em hardware de **4K Open Gate 3:2 (`3840×2560`)** em tempo de execução para a **Sony ILME-FX30 (Firmware 6.01 / sensor APS-C 6K IMX684 / BIONZ XR)**.
 
-Ativa leitura integral 3:2 do sensor (**`5952×3968` → `3840×2560`**) em **1 sessão USB (~10 segundos)** com zero drops em **XAVC HS 4K**, **XAVC S 4K** e **XAVC S-I 4K (All-Intra)** em **23.98p, 25p e 29.97p**, além de monitoramento 3:2 correto e caixas de AF/Tracking tanto no LCD da câmera quanto em monitores HDMI externos.
+Ativa leitura integral 3:2 do sensor (**`5952×3968` → `3840×2560`**) em **1 sessão USB (~10 segundos)** com zero drops em **XAVC HS 4K** (`23.98p`), **XAVC S 4K** (`23.98p`/`29.97p`) e **XAVC S-I 4K (All-Intra)** (`23.98p`/`29.97p`), além de monitoramento 3:2 correto e caixas de AF/Tracking tanto no LCD da câmera quanto em monitores HDMI externos.
 
 ---
 
@@ -14,14 +14,16 @@ Testado em **ILME-FX30 (FW 6.01)** com monitor externo **Atomos** (`0` frames dr
 
 | Recurso | Status | Detalhes |
 |---|---|---|
-| **XAVC HS 4K** (`23.98p / 25p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), HEVC 10-bit |
-| **XAVC S 4K** (`23.98p / 25p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), H.264 10-bit / 8-bit |
-| **XAVC S-I 4K All-Intra** (`23.98p / 25p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), divisão dual-core na linha `1280` (emenda invisível), AVC Level `6.0` |
+| **XAVC HS 4K** (`23.98p`) | Validado (0 drops) | `3840×2560` (3:2), HEVC 10-bit. A FX30 não oferece `25p` nem `29.97p` neste formato |
+| **XAVC S 4K** (`23.98p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), H.264 10-bit / 8-bit |
+| **XAVC S-I 4K All-Intra** (`23.98p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), divisão dual-core na linha `1280` (emenda invisível), AVC Level `6.0` |
 | **LCD 4:3 da câmera** | Validado | Letterbox 3:2 real (`640×428` em `(0, 26)`), mantém proporção ao conectar/desconectar HDMI |
 | **HDMI Clean** (`HDMI Info. Display = Off`) | Validado | Pillarbox 3:2 exato (`1620×1080` em 1080p, `3240×2160` em 4K) |
 | **HDMI Cinema OSD** (`HDMI Info. Display = On`) | Validado | Pillarbox 3:2 exato dentro das barras de info (`1216×810` em 1080p, `2428×1620` em 4K, sem sobrepor texto) |
 | **AF & Tracking no HDMI** | Validado | `Spot`, `Center Fix`, `Expand Spot`, `Zone`, `Wide` e Real-time Tracking visíveis e alinhados no monitor externo |
 | **Ajuste do pool DMM** (`28.50 MB`) | Validado | Elimina a faixa preta/linha roxa na base do STBY em `XAVC S-I 4K 23.98p` |
+
+> A matriz lista o que foi **gravado**, não o que a tabela cobre. As tabelas de `23.98p`/`25p` são patchadas como um único *table set* e o `25p` está coberto no binário (`30/30`, `14/14` e `15/15` são cobertura de tabela `av-cam`/`libmpr`), mas `25p` nunca foi gravado: o corpo de teste é NTSC, e o menu `XAVC HS 4K` da FX30 não oferece `25p` em nenhuma região (Sony: `59.94p/50p`, `23.98p` só em NTSC, `119.88p/100p`).
 
 ---
 
@@ -84,7 +86,7 @@ Ou dê duplo clique em [`RUN_FX30_OPENGATE.command`](RUN_FX30_OPENGATE.command) 
 
 Ao concluir:
 4. Desconecte o cabo USB-C.
-5. Mude o seletor da FX30 para **MOVIE** e grave normalmente em **XAVC HS 4K**, **XAVC S 4K** ou **XAVC S-I 4K** (`23.98p / 25p / 29.97p`).
+5. Mude o seletor da FX30 para **MOVIE** e grave normalmente em **XAVC HS 4K** (`23.98p`), **XAVC S 4K** ou **XAVC S-I 4K** (`23.98p`/`29.97p`).
 
 ---
 
@@ -231,7 +233,7 @@ Todos os hashes conferem com [`bins/SHA256SUMS.txt`](bins/SHA256SUMS.txt):
 
 Para a referência técnica completa de engenharia reversa (endereços, instruções Thumb-2, evidências de validação e por que o `5.7K` foi aposentado), leia [`CONTEXT_FOR_AGENT.md`](CONTEXT_FOR_AGENT.md).
 
-- **Cobertura completa das tabelas 4K entre trocas de codec/fps (`fx30_24p_4k_v1.so`):** Compõe de forma idempotente com `fx30og_v5`, `fx30_30p_v2` e `fx30_si_2560_v1` cobrindo `30/30` registros `23.98p`/`25p` XAVC HS/S (preenchendo os 18 registros gêmeos que `fx30og_v5` deixava sem patch), `14/14` de `29.97p` XAVC HS/S e `15/15` de `XAVC S-I` — eliminando a regressão de quadro truncado ao alternar entre `XAVC S-I ↔ XAVC S / HS` e `23.98p ↔ 29.97p`.
+- **Cobertura completa das tabelas 4K entre trocas de codec/fps (`fx30_24p_4k_v1.so`):** Compõe de forma idempotente com `fx30og_v5`, `fx30_30p_v2` e `fx30_si_2560_v1` cobrindo `30/30` registros `23.98p`/`25p` XAVC HS/S (preenchendo os 18 registros gêmeos que `fx30og_v5` deixava sem patch), `14/14` de `29.97p` XAVC S (a FX30 não tem `29.97p` em HS 4K) e `15/15` de `XAVC S-I` — eliminando a regressão de quadro truncado ao alternar entre `XAVC S-I ↔ XAVC S / HS` e `23.98p ↔ 29.97p`.
 - **Zero tabelas dinâmicas de RAM no CP:** Todas as 561 entradas de `fx30_cp_30p_v7.so` atuam em 15 páginas estáticas de 4 KB com pre-check rigoroso e readback pós-escrita. Buffers IPC dinâmicos (`0x00fe08a8..0x01171bxx`) e heap RTOS (`0x01903xxx`) nunca são tocados.
 - **Patch estático de 42 bytes para Cinema HDMI (`0x001e322a..0x001e3255`):** Dispara exclusivamente quando `display == HDMI` e `OSD sub-rect == 480×360` (`HDMI Info. Display = On`), calculando `out.w = (out.h * 3) >> 1` e `out.x = (disp_W - out.w) >> 1` com margens simétricas dentro das barras de informação.
 - **Patches estáticos de 3× 2 bytes para AF/Tracking no HDMI (`0x001284e6`, `0x00128c9c`, `0x00129462`):** Contornam a trava de retângulo 4:3 do LCD quando a saída é HDMI, liberando `cpActAfWindow`, `cpActAfWindowRemoteSend` e `cpActTrackingFrame` com alinhamento automático no retângulo 3:2.
