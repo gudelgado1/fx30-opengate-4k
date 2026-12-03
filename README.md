@@ -190,6 +190,42 @@ python3 -B scripts/dump_diff.py --self-test
 
 To build a bundle for another person (embedded Python for Apple Silicon and Intel, nothing to install): `python3 builders/build_dist.py --out dist` for the WBI tool, `python3 builders/build_dist.py --flavor cpdump --out dist` for a one-action `/cp` dump, or `--flavor diag` for the diagnosis bundle below. The launchers and text files live in `builders/dist_files/`; the WBI menu logs to `app/logs/relatorio_<ts>.txt`, the CP dump logs to `app/logs/cpdump_<ts>.txt` and leaves a `cp_dump_<ts>.zip` next to the launcher, and the builder writes a `.sha256` next to the zip.
 
+### Raw NAND dump over USB
+
+The camera never exposes `/dev/nflasha*` as USB block devices, so a raw dump has to be read inside it. `scripts/nand_dump.py` stages its own freestanding payload and pulls 1 MiB windows through `GET_FILE2`, with FNV-1a per window and SHA-256 per partition. No vendor loader tree, no SD card, no firmware write.
+
+```zsh
+# Build the payload (zig); the digest lands in bins/FX30_NAND_SHA256.txt
+python3 builders/build_nand_v1.py
+
+# What the camera reports (read-only)
+sudo .venv/bin/python -I -B scripts/nand_dump.py list --allow-flash-staging
+
+# First gate: 12.5 MB, 12 windows, 2 batches
+sudo .venv/bin/python -I -B scripts/nand_dump.py dump nflasha4 \
+    --out ~/fx30_dump --allow-flash-staging
+
+# The usual pair
+sudo .venv/bin/python -I -B scripts/nand_dump.py dump nflasha4 nflasha23 \
+    --out ~/fx30_dump --allow-flash-staging
+
+# Everything (nflasha6 skipped by default; it holds this session's libJit.so)
+sudo .venv/bin/python -I -B scripts/nand_dump.py dump-all \
+    --out ~/fx30_dump --allow-flash-staging
+
+# Remove camera-side leftovers (parts, manifest, request, libJit.so)
+sudo .venv/bin/python -I -B scripts/nand_dump.py clean --allow-flash-staging
+
+# Offline end-to-end test, no camera and no root
+python3 builders/test_nand_dump_sim.py
+```
+
+- The device is opened `O_RDONLY` and read with `pread`; the only flash write is the 13 KB `libJit.so` staging on `nflasha6`.
+- Windows land in `/tmp_wbshd` (tmpfs). The host verifies the FNV before writing `<name>.bin.part`, fsyncs, then deletes the camera copy. A short pull is retried and then handled by shrinking the window (4×) and rewinding; the measured `GET_FILE2` ceiling is 1 MiB, so that is the default.
+- A crash leaves a `.part`; the next run resumes at the last whole-window boundary. The manifest carries the final SHA-256, part size, window count and the payload digest.
+- **Status 2026-12-03:** payload and host are built and 32 offline checks pass; the live gate (`nflasha4`) has not run yet. Estimated ~18 min for the full 3.83 GB at the measured 6 MiB/s plus one payload load per 8 windows.
+- `nflasha6` receives the staged `libJit.so`, so its image includes that transient artifact. `dump-all` skips it; `--include-staging` includes it. The detailed record is in [`studies/nand-dump.md`](studies/nand-dump.md).
+
 ### Diagnosis bundle: appFw + WBI + /setting
 
 `scripts/diag_fx30.py` collects the three layers a firmware-vs-hardware question needs: the `/usr/lib/appFw.so` digest (`fp`), the 512 B WBI header (`hdr`, never `hdrp`) and the whole `/setting` tree (`cpdump`). It runs all three on one USB session; the only camera write is the usual `libJit.so` staging on `/dev/nflasha6`.

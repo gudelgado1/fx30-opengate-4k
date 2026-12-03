@@ -150,6 +150,42 @@ Módulos: `bins/fx30_wbi_{hdr,hdrp,qa,clear,restore}_v1.so`; fonte em `sources/f
 
 Para gerar um pacote pronto para outra pessoa (Python embutido para Apple Silicon e Intel, nada a instalar): `python3 builders/build_dist.py --out dist`.
 
+### Dump cru do NAND pela USB
+
+A câmera não expõe `/dev/nflasha*` como bloco USB, então a leitura tem que rodar dentro dela. O `scripts/nand_dump.py` carrega um payload freestanding próprio e puxa janelas de 1 MiB pelo `GET_FILE2`, com FNV-1a por janela e SHA-256 por partição. Sem a árvore do loader do autor, sem cartão, sem escrita de firmware.
+
+```zsh
+# Compilar o payload (zig); o digest vai para bins/FX30_NAND_SHA256.txt
+python3 builders/build_nand_v1.py
+
+# O que a câmera reporta (somente leitura)
+sudo .venv/bin/python -I -B scripts/nand_dump.py list --allow-flash-staging
+
+# Primeiro portão: 12,5 MB, 12 janelas, 2 lotes
+sudo .venv/bin/python -I -B scripts/nand_dump.py dump nflasha4 \
+    --out ~/fx30_dump --allow-flash-staging
+
+# O par de sempre
+sudo .venv/bin/python -I -B scripts/nand_dump.py dump nflasha4 nflasha23 \
+    --out ~/fx30_dump --allow-flash-staging
+
+# Tudo (nflasha6 fica de fora; ela recebe o libJit.so desta sessão)
+sudo .venv/bin/python -I -B scripts/nand_dump.py dump-all \
+    --out ~/fx30_dump --allow-flash-staging
+
+# Remover resíduos na câmera (partes, manifesto, request, libJit.so)
+sudo .venv/bin/python -I -B scripts/nand_dump.py clean --allow-flash-staging
+
+# Teste offline ponta a ponta, sem câmera e sem root
+python3 builders/test_nand_dump_sim.py
+```
+
+- O device é aberto `O_RDONLY` e lido com `pread`; a única escrita em flash é o staging de 13 KB do `libJit.so` em `nflasha6`.
+- As janelas vão para `/tmp_wbshd` (tmpfs). O host confere o FNV antes de gravar `<name>.bin.part`, faz fsync e só então apaga a cópia na câmera. Pull curto é repetido e depois tratado encolhendo a janela (4×) e rebobinando; o teto medido do `GET_FILE2` é 1 MiB, por isso esse é o padrão.
+- Uma queda deixa um `.part`; a próxima execução retoma na última fronteira de janela. O manifesto leva o SHA-256 final, o tamanho da janela, a contagem e o digest do payload.
+- **Estado em 2026-12-03:** payload e host compilam e 32 checagens offline passam; o portão real (`nflasha4`) ainda não rodou. Estimativa de ~18 min para os 3,83 GB completos a 6 MiB/s medidos, mais uma carga de payload a cada 8 janelas.
+- `nflasha6` recebe o `libJit.so` staged, então a imagem inclui esse artefato transitório. O `dump-all` a omite; `--include-staging` a inclui. O registro detalhado está em [`studies/nand-dump.md`](studies/nand-dump.md).
+
 ---
 
 ## Diagnóstico e QA de Clipes

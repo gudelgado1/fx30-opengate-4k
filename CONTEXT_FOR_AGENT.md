@@ -799,6 +799,28 @@ tree. Conclusion recorded in the report: no readable firmware or state file
 differs in a way that explains the half-black/half-magenta frame; the live CP
 pages, `nflasha4`, EEPROM/OTP and the sensor/AFE remain the open layers.
 
+### 5.9 Raw NAND dump over USB (`nand_dump`, read-only)
+
+`scripts/nand_dump.py` dumps a raw `/dev/nflasha*` device over the same service
+session, without the vendor loader tree and without an SD card: the camera never
+exposes those devices as USB block devices, so the read has to run inside it. A
+freestanding payload (`sources/fx30_nand_v1.c` -> `bins/fx30_nand_dump_v1.so`)
+opens the device `O_RDONLY`, reads `part`-byte windows with `pread`, writes them
+to `/tmp/wbshd` (tmpfs) and reports FNV-1a per window; the host pulls each
+window through `GET_FILE2`, checks the FNV, writes `<name>.bin.part`, fsyncs and
+then deletes the camera copy.
+
+Request `/tmp/jiritsu/nd_req.txt`: `mode=dump|list`, `dev`, `base`, `part`,
+`want`. Status `/tmp_wbshd/nd_status` (`FX30ND1`), done `/tmp/wbshd/nd_done`.
+The default window is 1 MiB (the measured `GET_FILE2` ceiling); a short pull is
+retried, then the window shrinks 4x and rewinds. `.part` resumes at the last
+whole-window boundary. `nflasha6` is skipped by `dump-all` because it receives
+the staged `libJit.so`; `--include-staging` overrides that.
+
+Offline: `python3 builders/test_nand_dump_sim.py` (32 checks, host shim plus
+emulated `getdents64`). Status 2026-12-03: built and offline-tested; the live
+gate is `nflasha4` (12,582,912 B). Full record: `studies/nand-dump.md`.
+
 ---
 
 ## 6. Quick Commands for Future Agents
@@ -850,6 +872,14 @@ sudo .venv/bin/python -B scripts/dump_diff.py --dump --reference logs/cp_A
 
 # Offline end-to-end test of the copy payload (compiles it for the host)
 python3 builders/test_cp_copy_sim.py
+
+# Raw NAND: list devices, then the first gate (read-only; stages libJit on nflasha6)
+sudo .venv/bin/python -I -B scripts/nand_dump.py list --allow-flash-staging
+sudo .venv/bin/python -I -B scripts/nand_dump.py dump nflasha4 \
+    --out ~/fx30_dump --allow-flash-staging
+
+# Offline end-to-end test of the NAND dump payload (compiles it for the host)
+python3 builders/test_nand_dump_sim.py
 
 # One diagnosis bundle: appFw digest + WBI header + whole /setting (read-only)
 sudo .venv/bin/python -I -B scripts/diag_fx30.py collect --allow-flash-staging --zip
