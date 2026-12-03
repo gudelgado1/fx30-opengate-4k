@@ -7,7 +7,7 @@ This standalone folder (`fx30-opengate-4k-pro`) contains the **production, hardw
 
 Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's FX30 + Atomos external monitor:
 - **Recording (`3840×2560`, 3:2, 0 drops, invisible dual-core seam at row 1280)** — clips actually recorded, not table coverage:
-  - **XAVC HS 4K** (`23.98p`) — the FX30's HS 4K menu has no `25p` and no `29.97p` (Sony Movie Settings lists `59.94p/50p`, `23.98p` NTSC-only, `119.88p/100p`)
+  - **XAVC HS 4K** (`23.98p`) — in PAL the HS menu offers only `50p`/`100p`; in NTSC `23.98p`/`59.94p`/`119.88p`. There is no HS `25p` or HS `29.97p`
   - **XAVC S 4K** (`23.98p`, `25p`, `29.97p`) — `25p` requires the `NTSC/PAL Selector` on PAL
   - **XAVC S-I 4K All-Intra** (`23.98p`, `25p`, `29.97p`, dual-core `r1=1280`, AVC Level `60`)
   - **XAVC S-I DCI 4K** (`4096×2160`, `24.00p`) — not supported: never validated, does not work
@@ -134,19 +134,47 @@ S-I ↔ S/HS codec-family switch. All three codec families record full
 `3840×2560` at `23.98p`, so the switch trigger is gone: `0` broken clips among
 the `23` in-scope clips on the card.
 
-What is **not** in this table: any `25p` clip. The retained sessions are NTSC
-(`23.98p` only exists in NTSC); the `25p` runs were made with the
-`NTSC/PAL Selector` on PAL and those files were not kept. `25p` was recorded
-and validated in `XAVC S 4K` and `XAVC S-I 4K`. What cannot be recorded at all
-is `XAVC HS 4K` at `25p` or `29.97p`: the HS menu only offers `59.94p/50p`,
-`23.98p` (NTSC) and `119.88p/100p` (Sony Movie Settings), so `HS 25p`/`HS 29.97p`
-do not exist on this camera. The `30/30` and `14/14` figures below are
+The table above is the NTSC session. The `25p` clips are on the card
+(`/Volumes/Untitled/M4ROOT/CLIP/C1412`–`C1415`) and were measured, not inferred:
+all four are `3840×2560` with `r_frame_rate=25/1`. They cover `XAVC S 4K`
+4:2:2 10-bit 140M, 4:2:0 8-bit 100M and 60M, and `XAVC S-I 4K` 4:2:2 10-bit
+250M. `25p` requires the `NTSC/PAL Selector` on PAL; `23.98p` requires NTSC.
+
+What cannot be recorded at all is `XAVC HS 4K` at `25p` or `29.97p`. In PAL the
+HS menu offers only `50p` and `100p`; in NTSC only `23.98p`, `59.94p` and
+`119.88p` (Sony Movie Settings). The `30/30` and `14/14` figures below are
 `av-cam`/`libmpr` table coverage, not clips: covering a mode record is not the
 same as having recorded that mode.
 
-`24.00p` is also not in this table and is not supported. It exists only in
-`XAVC S-I DCI 4K` (`4096×2160`), it was never validated, and it does not work
-with this patch. The `+0x78 == 24` table set is `23.98p`, not `24.00p`.
+`24.00p` is not supported. It exists only in `XAVC S-I DCI 4K` (`4096×2160`),
+it was never validated, and it does not work with this patch. The `+0x78 == 24`
+table set is `23.98p`, not `24.00p`.
+
+#### Measured codec matrix (`ffprobe`, all `3840×2560`)
+
+| clip | codec | `r_frame_rate` | `pix_fmt` | profile / level | stream bitrate | nominal |
+|---|---|---|---|---|---|---|
+| `C1401`, `C1402` | XAVC HS 4K | `24000/1001` | `yuv422p10le` | HEVC Rext L150 | 97, 99 Mbps | 100M 4:2:2 10-bit |
+| `C1398`–`C1400` | XAVC S 4K | `24000/1001` | `yuv422p10le` | H.264 High 4:2:2 L51 | 97–99 Mbps | 100M 4:2:2 10-bit |
+| `C1383`, `C1385`, `C1387`–`C1397` | XAVC S-I 4K | `24000/1001` | `yuv422p10le` | H.264 High 4:2:2 Intra L60 | 227–228 Mbps | 240M 4:2:2 10-bit |
+| `C1378`, `C1379` | XAVC S 4K | `30000/1001` | `yuv422p10le` | H.264 High 4:2:2 L51 | 140 Mbps | 140M 4:2:2 10-bit |
+| `C1382`, `C1384`, `C1386` | XAVC S-I 4K | `30000/1001` | `yuv422p10le` | H.264 High 4:2:2 Intra L60 | 285 Mbps | 300M 4:2:2 10-bit |
+| `C1412` | XAVC S 4K | `25/1` | `yuv422p10le` | H.264 High 4:2:2 L51 | 140 Mbps | 140M 4:2:2 10-bit |
+| `C1413` | XAVC S 4K | `25/1` | `yuvj420p` | H.264 High L51 | 97 Mbps | 100M 4:2:0 8-bit |
+| `C1414` | XAVC S 4K | `25/1` | `yuvj420p` | H.264 High L51 | 57 Mbps | 60M 4:2:0 8-bit |
+| `C1415` | XAVC S-I 4K | `25/1` | `yuv422p10le` | H.264 High 4:2:2 Intra L60 | 236 Mbps | 250M 4:2:2 10-bit |
+
+Stream bitrate is `ffprobe`'s `bit_rate`; nominal is the camera's
+`Record Setting`. Two measured facts worth keeping:
+
+- `23.98p` measures `24000/1001`, not `24.00`; the `+0x78 == 24` set is the
+  table set shared by `23.98p` and `25p`.
+- the HS open-gate stream declares HEVC level `5.0` (`L150`), while
+  `3840×2560` exceeds the level-5.1 `MaxLumaPs` (`8,912,896`); level `5.2`
+  (`9,830,400`) is the first that fits. The S-I path needed the analogous AVC
+  bump (`51 → 60`) because `38,400` MBs exceed the level-5.1 limit of
+  `36,864`. The HEVC level record is therefore a candidate for the 50p 4:2:2
+  restart, not a proven cause.
 
 The same dumps prove the mechanism, not just the symptom. `scripts/compare_probes.py`
 compares the `AVWN` table (base `0x380000`, `0x60000` bytes) of the `29.97p` dump

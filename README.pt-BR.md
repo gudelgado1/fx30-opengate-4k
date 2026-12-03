@@ -14,9 +14,9 @@ Testado em **ILME-FX30 (FW 6.01)** com monitor externo **Atomos** (`0` frames dr
 
 | Recurso | Status | Detalhes |
 |---|---|---|
-| **XAVC HS 4K** (`23.98p`) | Validado (0 drops) | `3840×2560` (3:2), HEVC 10-bit. A FX30 não oferece `25p` nem `29.97p` neste formato |
-| **XAVC S 4K** (`23.98p / 25p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), H.264 10-bit / 8-bit. O `25p` exige o seletor NTSC/PAL em PAL |
-| **XAVC S-I 4K All-Intra** (`23.98p / 25p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), divisão dual-core na linha `1280` (emenda invisível), AVC Level `6.0` |
+| **XAVC HS 4K** (`23.98p`) | Validado (0 drops) | `3840×2560` (3:2), HEVC 4:2:2 10-bit, 100M. A FX30 não oferece `25p` nem `29.97p` neste formato |
+| **XAVC S 4K** (`23.98p / 25p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), H.264 4:2:2 10-bit (100M em `23.98p`, 140M em `25p`/`29.97p`) e 4:2:0 8-bit (100M/60M em `25p`). O `25p` exige o seletor NTSC/PAL em PAL |
+| **XAVC S-I 4K All-Intra** (`23.98p / 25p / 29.97p`) | Validado (0 drops) | `3840×2560` (3:2), H.264 4:2:2 10-bit Intra, 240M/250M/300M, divisão dual-core na linha `1280` (emenda invisível), AVC Level `6.0` |
 | **XAVC S-I DCI 4K** (`4096×2160`, `24.00p`) | Não suportado | Nunca validado; não funciona com este patch |
 | **LCD 4:3 da câmera** | Validado | Letterbox 3:2 real (`640×428` em `(0, 26)`), mantém proporção ao conectar/desconectar HDMI |
 | **HDMI Clean** (`HDMI Info. Display = Off`) | Validado | Pillarbox 3:2 exato (`1620×1080` em 1080p, `3240×2160` em 4K) |
@@ -25,6 +25,22 @@ Testado em **ILME-FX30 (FW 6.01)** com monitor externo **Atomos** (`0` frames dr
 | **Ajuste do pool DMM** (`28.50 MB`) | Validado | Elimina a faixa preta/linha roxa na base do STBY em `XAVC S-I 4K 23.98p` |
 
 > A matriz lista o que foi **gravado**, não o que a tabela cobre: `30/30`, `14/14` e `15/15` são cobertura de tabela `av-cam`/`libmpr`. O `25p` foi gravado em `XAVC S 4K` e `XAVC S-I 4K` com o `NTSC/PAL Selector` em PAL; ele não existe no `XAVC HS 4K` nem no modo NTSC. O `24.00p` existe apenas em `XAVC S-I DCI 4K` (`4096×2160`), nunca foi validado e não funciona com este patch.
+
+Medido com `ffprobe` no cartão (`3840×2560` em todas as linhas):
+
+| clipe | codec | `r_frame_rate` | `pix_fmt` | bitrate do stream |
+|---|---|---|---|---|
+| `C1401`, `C1402` | XAVC HS 4K | `24000/1001` | `yuv422p10le` | 97, 99 Mbps |
+| `C1398`–`C1400` | XAVC S 4K | `24000/1001` | `yuv422p10le` | 97–99 Mbps |
+| `C1383`, `C1385`, `C1387`–`C1397` | XAVC S-I 4K | `24000/1001` | `yuv422p10le` | 227–228 Mbps |
+| `C1378`, `C1379` | XAVC S 4K | `30000/1001` | `yuv422p10le` | 140 Mbps |
+| `C1382`, `C1384`, `C1386` | XAVC S-I 4K | `30000/1001` | `yuv422p10le` | 285 Mbps |
+| `C1412` | XAVC S 4K | `25/1` | `yuv422p10le` | 140 Mbps |
+| `C1413` | XAVC S 4K | `25/1` | `yuvj420p` | 97 Mbps |
+| `C1414` | XAVC S 4K | `25/1` | `yuvj420p` | 57 Mbps |
+| `C1415` | XAVC S-I 4K | `25/1` | `yuv422p10le` | 236 Mbps |
+
+`23.98p` mede `24000/1001`, não `24.00`. Não existe clipe `XAVC HS 4K` em `25p`/`29.97p` porque o menu não tem essas linhas.
 
 ---
 
