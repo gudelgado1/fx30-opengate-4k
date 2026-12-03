@@ -818,8 +818,11 @@ whole-window boundary. `nflasha6` is skipped by `dump-all` because it receives
 the staged `libJit.so`; `--include-staging` overrides that.
 
 Offline: `python3 builders/test_nand_dump_sim.py` (32 checks, host shim plus
-emulated `getdents64`). Status 2026-12-03: built and offline-tested; the live
-gate is `nflasha4` (12,582,912 B). Full record: `studies/nand-dump.md`.
+emulated `getdents64`). Verified live on 2026-12-03: `list` matched
+`partitions.txt` (20 devices, 3,827,236,864 B), `nflasha4` in 1.5 s at 8.4 MB/s,
+`dump-all` 19/19 (3,801,022,464 B, `nflasha6` skipped) in 6.3 min at 10.1 MB/s,
+no short pulls. Clean tool zip: `python3 builders/build_nand_dist.py --out dist`.
+Full record: `studies/nand-dump.md`.
 
 ---
 

@@ -218,12 +218,15 @@ sudo .venv/bin/python -I -B scripts/nand_dump.py clean --allow-flash-staging
 
 # Offline end-to-end test, no camera and no root
 python3 builders/test_nand_dump_sim.py
+
+# Clean tool zip for handing over (tool only, no dumps inside)
+python3 builders/build_nand_dist.py --out dist
 ```
 
 - The device is opened `O_RDONLY` and read with `pread`; the flash writes are the 13 KB `libJit.so` staging and the ~64 B request file, both on `nflasha6`.
-- Windows land in `/tmp_wbshd` (tmpfs). The host verifies the FNV before writing `<name>.bin.part`, fsyncs, then deletes the camera copy. A short pull is retried and then handled by shrinking the window (4×) and rewinding; the measured `GET_FILE2` ceiling is 1 MiB, so that is the default.
+- Windows land in `/tmp_wbshd` (tmpfs). The host verifies the FNV before writing `<name>.bin.part`, fsyncs, then deletes the camera copy. A short pull is retried and then handled by shrinking the window (4×) and rewinding. 1 MiB is the largest size proven so far (3,650 windows, all whole), so it is the default; `.part` boundaries survive a later change of `--part`.
 - A crash leaves a `.part`; the next run resumes at the last whole-window boundary. The manifest carries the final SHA-256, part size, window count and the payload digest.
-- **Status 2026-12-03:** payload and host are built and 32 offline checks pass; the live gate (`nflasha4`) has not run yet. Estimated ~18 min for the full 3.83 GB at the measured 6 MiB/s plus one payload load per 8 windows.
+- **Verified on hardware 2026-12-03** on a stock FX30 (FW 6.01): `list` matched `partitions.txt` exactly (20 devices, 3,827,236,864 B), `nflasha4` closed in 1.5 s at 8.4 MB/s, and `dump-all` finished 19/19 partitions (3,801,022,464 B, `nflasha6` skipped) in 6.3 min at a 10.1 MB/s average, with no short pulls or retries. 32 offline checks still run without a camera.
 - `nflasha6` receives the staged `libJit.so`, so its image includes that transient artifact. `dump-all` skips it; `--include-staging` includes it. The detailed record is in [`studies/nand-dump.md`](studies/nand-dump.md).
 
 ### Diagnosis bundle: appFw + WBI + /setting

@@ -178,12 +178,15 @@ sudo .venv/bin/python -I -B scripts/nand_dump.py clean --allow-flash-staging
 
 # Teste offline ponta a ponta, sem câmera e sem root
 python3 builders/test_nand_dump_sim.py
+
+# Zip limpo da ferramenta para entregar (só a ferramenta, sem dumps)
+python3 builders/build_nand_dist.py --out dist
 ```
 
 - O device é aberto `O_RDONLY` e lido com `pread`; as escritas em flash são o staging de 13 KB do `libJit.so` e o request de ~64 B, ambos em `nflasha6`.
-- As janelas vão para `/tmp_wbshd` (tmpfs). O host confere o FNV antes de gravar `<name>.bin.part`, faz fsync e só então apaga a cópia na câmera. Pull curto é repetido e depois tratado encolhendo a janela (4×) e rebobinando; o teto medido do `GET_FILE2` é 1 MiB, por isso esse é o padrão.
+- As janelas vão para `/tmp_wbshd` (tmpfs). O host confere o FNV antes de gravar `<name>.bin.part`, faz fsync e só então apaga a cópia na câmera. Pull curto é repetido e depois tratado encolhendo a janela (4×) e rebobinando. 1 MiB é o maior tamanho já provado (3.650 janelas, todas inteiras), por isso é o padrão; fronteiras de `.part` continuam válidas se o `--part` mudar depois.
 - Uma queda deixa um `.part`; a próxima execução retoma na última fronteira de janela. O manifesto leva o SHA-256 final, o tamanho da janela, a contagem e o digest do payload.
-- **Estado em 2026-12-03:** payload e host compilam e 32 checagens offline passam; o portão real (`nflasha4`) ainda não rodou. Estimativa de ~18 min para os 3,83 GB completos a 6 MiB/s medidos, mais uma carga de payload a cada 8 janelas.
+- **Verificado em hardware em 2026-12-03** numa FX30 stock (FW 6.01): o `list` bateu exatamente com o `partitions.txt` (20 devices, 3.827.236.864 B), o `nflasha4` fechou em 1,5 s a 8,4 MB/s e o `dump-all` completou 19/19 partições (3.801.022.464 B, `nflasha6` fora) em 6,3 min, média de 10,1 MB/s, sem pull curto nem retry. As 32 checagens offline continuam rodando sem câmera.
 - `nflasha6` recebe o `libJit.so` staged, então a imagem inclui esse artefato transitório. O `dump-all` a omite; `--include-staging` a inclui. O registro detalhado está em [`studies/nand-dump.md`](studies/nand-dump.md).
 
 ---
