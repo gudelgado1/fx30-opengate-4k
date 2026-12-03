@@ -15,15 +15,16 @@ Tested on an **ILME-FX30 (FW 6.01)** with an **Atomos** external monitor (`0` dr
 | Capability | Status | Details |
 |---|---|---|
 | **XAVC HS 4K** (`23.98p`) | Verified (0 drops) | `3840×2560` (3:2), HEVC 10-bit. The FX30 offers no `25p` or `29.97p` in this format |
-| **XAVC S 4K** (`23.98p / 29.97p`) | Verified (0 drops) | `3840×2560` (3:2), H.264 10-bit / 8-bit |
-| **XAVC S-I 4K All-Intra** (`23.98p / 29.97p`) | Verified (0 drops) | `3840×2560` (3:2), dual-core split at row `1280` (invisible seam), AVC Level `6.0` |
+| **XAVC S 4K** (`23.98p / 25p / 29.97p`) | Verified (0 drops) | `3840×2560` (3:2), H.264 10-bit / 8-bit. `25p` requires the NTSC/PAL selector on PAL |
+| **XAVC S-I 4K All-Intra** (`23.98p / 25p / 29.97p`) | Verified (0 drops) | `3840×2560` (3:2), dual-core split at row `1280` (invisible seam), AVC Level `6.0` |
+| **XAVC S-I DCI 4K** (`4096×2160`, `24.00p`) | Not supported | Never validated; does not work with this patch |
 | **Camera 4:3 LCD** | Verified | True 3:2 letterbox (`640×428` at `(0, 26)`), retains aspect across HDMI plug/unplug |
 | **Clean HDMI** (`HDMI Info. Display = Off`) | Verified | Exact 3:2 pillarbox (`1620×1080` in 1080p, `3240×2160` in 4K) |
 | **Cinema OSD HDMI** (`HDMI Info. Display = On`) | Verified | Exact 3:2 pillarbox inside Cinema status bars (`1216×810` in 1080p, `2428×1620` in 4K, zero OSD overlap) |
 | **HDMI AF & Tracking Overlays** | Verified | `Spot`, `Center Fix`, `Expand Spot`, `Zone`, `Wide`, and Real-time Tracking visible & aligned on HDMI |
 | **DMM Pool Fix** (`28.50 MB`) | Verified | Eliminates bottom black/purple STBY artifact in `XAVC S-I 4K 23.98p` |
 
-> This table lists what was **recorded**, not what the tables cover. The `23.98p`/`25p` records are patched as one table set and `25p` is covered in the binary (`30/30`, `14/14` and `15/15` are `av-cam`/`libmpr` table coverage), but `25p` was never recorded: the test body is NTSC, and the FX30's `XAVC HS 4K` menu offers no `25p` in any region (Sony: `59.94p/50p`, `23.98p` NTSC only, `119.88p/100p`).
+> This table lists what was **recorded**, not what the tables cover: `30/30`, `14/14` and `15/15` are `av-cam`/`libmpr` table coverage. `25p` was recorded in `XAVC S 4K` and `XAVC S-I 4K` with the `NTSC/PAL Selector` on PAL; it exists in neither `XAVC HS 4K` nor NTSC mode. `24.00p` exists only in `XAVC S-I DCI 4K` (`4096×2160`), was never validated, and does not work with this patch.
 
 ---
 

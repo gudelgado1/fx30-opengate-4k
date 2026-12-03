@@ -8,8 +8,9 @@ This standalone folder (`fx30-opengate-4k-pro`) contains the **production, hardw
 Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's FX30 + Atomos external monitor:
 - **Recording (`3840×2560`, 3:2, 0 drops, invisible dual-core seam at row 1280)** — clips actually recorded, not table coverage:
   - **XAVC HS 4K** (`23.98p`) — the FX30's HS 4K menu has no `25p` and no `29.97p` (Sony Movie Settings lists `59.94p/50p`, `23.98p` NTSC-only, `119.88p/100p`)
-  - **XAVC S 4K** (`23.98p`, `29.97p`) — `25p` not recorded: NTSC test body
-  - **XAVC S-I 4K All-Intra** (`23.98p`, `29.97p`, dual-core `r1=1280`, AVC Level `60`) — `25p` not recorded
+  - **XAVC S 4K** (`23.98p`, `25p`, `29.97p`) — `25p` requires the `NTSC/PAL Selector` on PAL
+  - **XAVC S-I 4K All-Intra** (`23.98p`, `25p`, `29.97p`, dual-core `r1=1280`, AVC Level `60`)
+  - **XAVC S-I DCI 4K** (`4096×2160`, `24.00p`) — not supported: never validated, does not work
 - **Monitoring & UI**:
   - **Camera 4:3 LCD**: true 3:2 letterbox (`640×428` at `(0, 26)`), zero artifacts, retains 3:2 across HDMI plug/unplug.
   - **Clean HDMI (`HDMI Info. Display = Off`)**: true 3:2 pillarbox (`1620×1080` in 1080p, `3240×2160` in 4K).
@@ -133,12 +134,19 @@ S-I ↔ S/HS codec-family switch. All three codec families record full
 `3840×2560` at `23.98p`, so the switch trigger is gone: `0` broken clips among
 the `23` in-scope clips on the card.
 
-What is **not** in this table: any `25p` clip (the test body is NTSC), and any
-`XAVC HS 4K` clip at `29.97p` — the FX30's HS 4K menu only offers
-`59.94p/50p`, `23.98p` (NTSC) and `119.88p/100p` (Sony Movie Settings), so
-`HS 25p`/`HS 29.97p` cannot be recorded on this camera at all. The `30/30` and
-`14/14` figures below are `av-cam`/`libmpr` table coverage, not clips: covering a
-mode record is not the same as having recorded that mode.
+What is **not** in this table: any `25p` clip. The retained sessions are NTSC
+(`23.98p` only exists in NTSC); the `25p` runs were made with the
+`NTSC/PAL Selector` on PAL and those files were not kept. `25p` was recorded
+and validated in `XAVC S 4K` and `XAVC S-I 4K`. What cannot be recorded at all
+is `XAVC HS 4K` at `25p` or `29.97p`: the HS menu only offers `59.94p/50p`,
+`23.98p` (NTSC) and `119.88p/100p` (Sony Movie Settings), so `HS 25p`/`HS 29.97p`
+do not exist on this camera. The `30/30` and `14/14` figures below are
+`av-cam`/`libmpr` table coverage, not clips: covering a mode record is not the
+same as having recorded that mode.
+
+`24.00p` is also not in this table and is not supported. It exists only in
+`XAVC S-I DCI 4K` (`4096×2160`), it was never validated, and it does not work
+with this patch. The `+0x78 == 24` table set is `23.98p`, not `24.00p`.
 
 The same dumps prove the mechanism, not just the symptom. `scripts/compare_probes.py`
 compares the `AVWN` table (base `0x380000`, `0x60000` bytes) of the `29.97p` dump
