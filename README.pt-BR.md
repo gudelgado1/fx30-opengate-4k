@@ -6,6 +6,8 @@ Release validado em hardware de **4K Open Gate 3:2 (`3840×2560`)** em tempo de 
 
 Ativa leitura integral 3:2 do sensor (**`5952×3968` → `3840×2560`**) em **1 sessão USB (~10 segundos)** com zero drops em **XAVC HS 4K** (`23.98p`), **XAVC S 4K** (`23.98p`/`29.97p`) e **XAVC S-I 4K (All-Intra)** (`23.98p`/`29.97p`), além de monitoramento 3:2 correto e caixas de AF/Tracking tanto no LCD da câmera quanto em monitores HDMI externos.
 
+Os estudos paralelos que não fazem parte do patch — header WBI, fingerprint do corpo, cópia de `/cp`, diff de dumps, diagnóstico firmware-vs-estado, grid probe — estão indexados em [`studies/`](studies/README.md).
+
 ---
 
 ## Matriz Validada em Hardware
@@ -219,6 +221,7 @@ resto de `/usr` além do `appFw.so` e registradores do sensor/AFE.
 ├── sources/                      # Código C exato dos 3 helpers CP (v7, dmmwb, probe)
 ├── builders/                     # Scripts Python reprodutíveis de build (clang + zig)
 ├── scripts/                      # Gate AP, diff de probe/dumps, QA de clipes, MP4, WBI/cpdump
+├── studies/                      # Estudos paralelos: WBI, fingerprint, cpdump, dump diff, diagnóstico
 ├── kit/                          # Transporte USB com guarda + Sony-PMCA-RE pinado
 ├── CONTEXT_FOR_AGENT.md          # Mapa completo de engenharia reversa e handoff técnico
 ├── AGENTS.md                     # Regras rígidas de segurança para agentes de IA

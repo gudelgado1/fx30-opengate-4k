@@ -6,6 +6,8 @@ Hardware-verified runtime **4K Open Gate 3:2 (`3840×2560`)** release for the **
 
 Applies full-height **3:2 (`5952×3968` → `3840×2560`)** oversampled readout in **one USB service session (~10 seconds)** with zero dropped frames across **XAVC HS 4K** (`23.98p`), **XAVC S 4K** (`23.98p`/`29.97p`), and **XAVC S-I 4K (All-Intra)** (`23.98p`/`29.97p`), plus full 3:2 monitoring and AF/Tracking overlays on both the camera LCD and external HDMI monitors.
 
+Side investigations that are not part of the patch itself — WBI header, body fingerprint, `/cp` copies, dump diff, firmware-vs-state diagnosis, grid probe — are indexed in [`studies/`](studies/README.md).
+
 ---
 
 ## Hardware-Verified Feature Matrix
@@ -237,6 +239,7 @@ sudo .venv/bin/python -I -B run_fx30_opengate.py --clean --allow-flash-staging
 ├── sources/                      # Exact C sources for the 3 CP helpers (v7, dmmwb, probe)
 ├── builders/                     # Reproducible Python generators/compilers (clang + zig)
 ├── scripts/                      # AP gate, probe/dump diff, clip QA & MP4 helper, WBI/cpdump
+├── studies/                      # Side studies: WBI, fingerprint, cpdump, dump diff, diagnosis
 ├── kit/                          # Guarded USB service transport + pinned Sony-PMCA-RE
 ├── CONTEXT_FOR_AGENT.md          # Complete RE address map, patch details & agent handoff
 ├── AGENTS.md                     # Hard safety constraints for AI agents

@@ -53,6 +53,7 @@ Every target feature is **hardware-verified with 0 dropped frames** on Gustavo's
 - `sources/` — exact `.c` sources for all 3 CP helpers (`fx30_cp_30p_v7.c`, `fx30_dmmwb_safe_v2.c`, `fx30_read_probe_v2.c`) plus `fx30_wbi_v1.c` (freestanding WBI header tool).
 - `builders/` — Python generator/compiler scripts (`build_cp_30p_v6.py`, `build_cp_30p_v7.py`, `build_fx30_si_2560.py`, `build_fx30_24p_4k_v1.py`, `build_wbi_v1.py`). Note: rebuilding CP binaries requires the reference FX30 FW 6.01 CP dump at `logs/fx30_cp_dump.bin` (`BASE = 0x000C0000`, not committed to git) plus `clang` and `zig`. The AP helpers are pure byte-splices of a prebuilt `libJit` base and only need the live `av-cam.bin` probe (`FX30_PROBE=<path>` to override the default search).
 - `scripts/` — `verify_ap_composition.py` (offline AP-helper composition gate), `compare_probes.py` (compares AVWN tables across two probe dumps), `qa_verify_clip.py` (verifies MP4 resolution, timestamps, drops, dual-core seam), `fix_mp4_2560.py`, `wbi.py` (WBI header read/backup/clear/restore; see §5.4), `dump_diff.py` (§5.7) and `diag_fx30.py` (firmware + WBI + `/setting` bundle; see §5.8).
+- `studies/` — index and write-ups for the side investigations (WBI header, body fingerprint, `cpdump`, dump diff, firmware-vs-state diagnosis, `defdet`, grid probe, `av-cam` tables). The code stays in `scripts/`, `sources/`, `bins/` and `builders/` so the distribution bundles keep working.
 - `kit/` & `.venv/` — PMCA-RE USB service transport and isolated Python virtualenv with `pyusb`.
 
 ---
@@ -104,6 +105,12 @@ All **561 entries** live in **15 static 4KB CP pages** (limit 64) with strict du
 Clip numbers on the card are recycled between sessions: `C1357` was a 5.7K HEVC
 experiment in one session and a different clip later. Key evidence to the file's
 own `ffprobe` output and mtime, never to the number alone.
+
+The side studies that are not part of the patch itself (WBI header, body
+fingerprint, `/cp` copies, dump diff, firmware-vs-state diagnosis, `defdet`
+table, grid probe, `av-cam` table export) are indexed in
+[`studies/README.md`](studies/README.md); each page links back to the sections
+below.
 
 ### 5.1 Recording integrity — verified on hardware 2026-11-29
 
